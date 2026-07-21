@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * Bitacora de auditoria. Solo se inserta y se consulta: la aplicacion nunca
+ * la actualiza ni la borra (solo lectura desde la UI).
+ */
+class Auditoria extends Model
+{
+    protected $table = 'auditoria';
+
+    public $timestamps = false;   // solo created_at, escrito manualmente
+
+    protected $fillable = [
+        'user_id', 'email', 'accion', 'modulo', 'descripcion', 'resultado',
+        'ip', 'user_agent', 'sucursal_id', 'datos_antes', 'datos_despues', 'created_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'datos_antes' => 'array',
+            'datos_despues' => 'array',
+            'created_at' => 'datetime',
+        ];
+    }
+
+    public function usuario()
+    {
+        return $this->belongsTo(User::class, 'user_id')->withTrashed();
+    }
+
+    public function sucursal()
+    {
+        return $this->belongsTo(Sucursal::class, 'sucursal_id');
+    }
+
+    // Acciones registradas (referencia central para codigo y pruebas)
+    public const LOGIN = 'login';
+
+    public const LOGIN_FALLIDO = 'login_fallido';
+
+    public const BLOQUEO_TEMPORAL = 'bloqueo_temporal';
+
+    public const LOGOUT = 'logout';
+
+    public const ACCESO_DENEGADO = 'acceso_denegado';
+
+    public const SUCURSAL_SELECCIONADA = 'sucursal_seleccionada';
+
+    public const USUARIO_CREADO = 'usuario_creado';
+
+    public const USUARIO_EDITADO = 'usuario_editado';
+
+    public const USUARIO_ACTIVADO = 'usuario_activado';
+
+    public const USUARIO_DESACTIVADO = 'usuario_desactivado';
+
+    public const CAMBIO_ROL = 'cambio_rol';
+
+    public const CAMBIO_SUCURSAL = 'cambio_sucursal';
+
+    public const PASSWORD_RESET = 'password_reset';
+
+    public const ROL_CREADO = 'rol_creado';
+
+    public const ROL_EDITADO = 'rol_editado';
+
+    public const SUCURSAL_EDITADA = 'sucursal_editada';
+}

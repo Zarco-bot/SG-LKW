@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+
+    # PostgreSQL exclusivo de CI (lkw_test). Nunca se usa la base de desarrollo.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: lkw_test
+          POSTGRES_USER: lkw
+          POSTGRES_PASSWORD: lkw
+        ports: [ 5432:5432 ]
+        options: >-
+          --health-cmd="pg_isready -U lkw" --health-interval=5s
+          --health-timeout=5s --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo, pdo_pgsql, pdo_sqlite, mbstring, bcmath, intl, zip, dom
+          coverage: none
+
+      # Instalacion REPRODUCIBLE a partir de composer.lock.
+      - name: Instalacion limpia de dependencias
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Preparar entorno
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Estilo de codigo (Pint)
+        run: vendor/bin/pint --test
+
+      # composer audit DEBE detener el pipeline si hay vulnerabilidades.
+      # No se enmascara el codigo de salida: la ejecucion se ejecuta en crudo.
+      - name: Auditoria de dependencias vulnerables
+        run: composer audit --no-dev
+
+      - name: Migraciones desde una base vacia (PostgreSQL)
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: lkw_test
+          DB_USERNAME: lkw
+          DB_PASSWORD: lkw
+        run: php artisan migrate:fresh --seed --force
+
+      # Suite rapida sobre SQLite en memoria (phpunit.xml fuerza la config de testing).
+      - name: Pruebas (SQLite en memoria)
+        run: php artisan test
+
+      # Validacion de la misma suite contra PostgreSQL (lkw_test), motor real.
+      - name: Pruebas (PostgreSQL lkw_test)
+        run: vendor/bin/phpunit -c phpunit.pgsql.xml
+
+  # Construccion de la imagen de produccion: valida que el Dockerfile compile
+  # desde cero usando composer.lock. El despliegue real (registry, host) lo
+  # define LKW; aqui solo se prueba el build.
+  build-imagen:
+    needs: pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Docker build desde cero
+        run: docker build -t sg-lkw:ci .

@@ -1,0 +1,86 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Permiso;
+use App\Models\Rol;
+use Illuminate\Database\Seeder;
+
+/**
+ * Perfiles iniciales (los 12 actores de LKW). Los permisos aqui son una
+ * PROPUESTA de la Fase 0, editable desde Administracion > Roles y permisos;
+ * la lista de roles puede ampliarse sin reprogramar.
+ *
+ * En la Fase 0 solo existen modulos de administracion, por eso la mayoria de
+ * roles operativos tienen unicamente 'panel.ver': ganaran permisos cuando sus
+ * modulos se construyan en fases posteriores.
+ */
+class RolSeeder extends Seeder
+{
+    /** slug => [nombre, alcance, es_sistema, activo, permisos] ('TODOS'|'modulo.*'|slug) */
+    public const PERFILES = [
+        'superadmin' => ['Superadministrador',              'nacional', true,  true,  ['TODOS']],
+        'gerente_general' => ['Gerente General',                 'nacional', false, true,  ['panel.ver', 'usuarios.ver', 'roles.ver', 'sucursales.ver', 'auditoria.ver']],
+        'gerente_servicios' => ['Gerente de Servicios',            'nacional', false, true,  ['panel.ver', 'usuarios.ver']],
+        'jefe_administrativo' => ['Jefe Administrativo Nacional',    'nacional', false, true,  ['panel.ver', 'usuarios.*', 'sucursales.ver', 'auditoria.ver']],
+        'jefe_taller' => ['Jefe de Taller',                  'sucursal', false, true,  ['panel.ver']],
+        'tecnico' => ['Tecnico',                         'sucursal', false, true,  ['panel.ver']],
+        'asistente_comercial' => ['Asistente Administrativa Comercial', 'sucursal', false, true, ['panel.ver']],
+        'ventas_repuestos' => ['Ejecutivo de Ventas de Repuestos', 'sucursal', false, true, ['panel.ver']],
+        'almacen' => ['Personal de Almacen',             'sucursal', false, true,  ['panel.ver']],
+        'rrhh' => ['Recursos Humanos',                'nacional', false, true,  ['panel.ver', 'usuarios.ver']],
+        'marketing' => ['Marketing',                       'nacional', false, true,  ['panel.ver']],
+        'consulta' => ['Usuario de consulta',             'sucursal', false, true,  ['panel.ver']],
+        // Cliente futuro: rol inactivo, sin acceso todavia.
+        'cliente' => ['Cliente (futuro)',                'sucursal', false, false, []],
+    ];
+
+    public function run(): void
+    {
+        $todos = Permiso::pluck('id', 'slug');
+
+        foreach (self::PERFILES as $slug => [$nombre, $alcance, $esSistema, $activo, $permisos]) {
+            $rol = Rol::withTrashed()->updateOrCreate(
+                ['slug' => $slug],
+                [
+                    'nombre' => $nombre,
+                    'alcance' => $alcance,
+                    'es_sistema' => $esSistema,
+                    'activo' => $activo,
+                    'deleted_at' => null,
+                ]
+            );
+
+            // sync solo si el rol no tiene permisos personalizados (respeta
+            // ajustes hechos luego desde la pantalla de administracion).
+            if ($rol->wasRecentlyCreated || $rol->permisos()->count() === 0) {
+                $rol->permisos()->sync($this->resolver($permisos, $todos));
+            }
+        }
+    }
+
+    protected function resolver(array $definicion, $todos): array
+    {
+        $ids = [];
+        foreach ($definicion as $item) {
+            if ($item === 'TODOS') {
+                return $todos->values()->all();
+            }
+            if (str_ends_with($item, '.*')) {
+                $modulo = substr($item, 0, -2);
+                foreach ($todos as $slug => $id) {
+                    if (str_starts_with($slug, $modulo.'.')) {
+                        $ids[] = $id;
+                    }
+                }
+
+                continue;
+            }
+            if (isset($todos[$item])) {
+                $ids[] = $todos[$item];
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+}

@@ -1,0 +1,54 @@
+# Seguridad — Fase 0
+
+## Autenticacion
+- Contrasenas con **bcrypt** (`config/hashing.php`, cast `hashed`). Nunca en texto plano.
+- Politica: minimo 10 caracteres, mayusculas, minusculas y numeros
+  (`config/lkw.php` + reglas `Password` en el servidor).
+- **Bloqueo temporal**: 5 intentos fallidos por (correo + IP) -> 15 minutos
+  (`RateLimiter`, configurable por `AUTH_MAX_INTENTOS`/`AUTH_BLOQUEO_MINUTOS`).
+- **Cuentas desactivadas** no pueden iniciar sesion (credencial `activo=true`) y
+  su sesion viva se invalida en la siguiente peticion (`VerificarEstadoCuenta`).
+- **Cambio obligatorio** de contrasena en el primer ingreso / tras reset.
+- Registro publico deshabilitado.
+- Sesion regenerada al iniciar (anti-fijacion) e invalidada al salir.
+
+## Sesiones y cookies
+- Cookie de sesion **HttpOnly** (no accesible por JS), **SameSite=lax**,
+  **Secure** en produccion (`SESSION_SECURE_COOKIE=true`).
+- Driver de sesion `database` en produccion (invalidable, persistente).
+- **CSRF** en todos los formularios (`@csrf` + VerifyCsrfToken del framework).
+- **Rate limiting** disponible (login + limitador de rutas del framework).
+- No se usa JWT en localStorage: la web es de sesion + CSRF.
+
+## Autorizacion
+- Comprobacion **siempre en el servidor**: middleware `permiso:modulo.accion` y
+  `Gate::before`. El menu solo oculta.
+- Una URL escrita a mano sin permiso -> **403** y queda **auditado**.
+- Aislamiento por sucursal: la sucursal activa vive en la sesion del servidor;
+  ninguna consulta confia en un ID del navegador; acceder a otra sucursal -> 404/403.
+
+## Auditoria
+Registra: login, login_fallido, bloqueo_temporal, logout, acceso_denegado,
+sucursal_seleccionada, usuario_creado/editado/activado/desactivado, cambio_rol,
+cambio_sucursal, password_reset, rol_creado/editado, sucursal_editada.
+Cada registro guarda usuario/correo, accion, fecha/hora, IP, user-agent,
+resultado, sucursal activa y, en cambios sensibles, **datos anteriores y nuevos**.
+Es **solo lectura** desde la aplicacion (sin update/delete).
+
+## Entradas y errores
+- Validacion en el servidor en cada formulario.
+- Paginas de error 403/404/419/429/500/503 **sin exponer** trazas ni informacion
+  interna (`APP_DEBUG=false` en produccion).
+- Los logs de aplicacion no incluyen contrasenas ni tokens (la auditoria va en su
+  propia tabla, con datos controlados).
+
+## Buenas practicas de operacion
+- Secretos solo por variables de entorno; `.env` fuera del repositorio.
+- Rotar `APP_KEY` y credenciales si se filtran; `previous_keys` permite rotacion.
+- HTTPS obligatorio en produccion (ver `docs/DESPLIEGUE.md`).
+- Revisar dependencias con `composer audit` (incluido en CI).
+
+## Pendientes de seguridad para LKW
+- Datos SMTP reales (para que la recuperacion envie correos).
+- Politica definitiva de contrasenas si difiere de la propuesta.
+- Definir si habra "Vista nacional" y con que alcance (solo consulta).

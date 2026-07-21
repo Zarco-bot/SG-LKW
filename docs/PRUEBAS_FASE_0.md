@@ -1,0 +1,65 @@
+# Pruebas y estabilización — Fase 0
+
+## Cómo ejecutar
+
+Las pruebas usan **SQLite en memoria** (configurado en `phpunit.xml` con
+`force="true"` para que nunca toquen la base de desarrollo). No requieren
+PostgreSQL.
+
+```bash
+# Dentro del contenedor (o en un host con PHP 8.3 + composer install)
+php artisan test
+# o
+vendor/bin/phpunit
+```
+
+## Resultado real
+
+- Entorno: PHP 8.3, Laravel 11, SQLite en memoria.
+- **OK — 60 pruebas, 216 aserciones, 0 fallos.**
+- `migrate:fresh --seed` sobre una base vacía: 12 migraciones + 4 seeders, sin
+  errores (3 sucursales, 13 roles —12 activos + 1 inactivo—, 13 permisos, 1
+  cuenta de administración).
+- `vendor/bin/pint --test`: sin observaciones de estilo.
+
+## Cobertura por archivo
+
+| Archivo | Qué verifica |
+|---|---|
+| `Unit/UsuarioAutorizacionTest` (5) | Alcance por sucursal: local solo la suya, nacional las 3, sucursal adicional, cuenta desactivada sin permisos, sucursal inactiva no autorizada. |
+| `Feature/InstalacionTest` (6) | Tablas base, 3 sucursales, roles, catálogo de permisos, admin con hash y cambio forzado, seeders idempotentes. |
+| `Feature/InterfazTest` (6) | `/health`, redirección de `/`, render de login y recuperación, «Mi trabajo de hoy», API v1. |
+| `Feature/AutenticacionTest` (9) | Login→selector, logout limpia sucursal, contraseña incorrecta auditada, cuenta desactivada, bloqueo tras 5 intentos, invalidación de sesión, registro cerrado, cambio obligatorio antes del selector, recuperación genérica. |
+| `Feature/SucursalFlujoTest` (7) | Sin sucursal→selector, nacional elige 3, sin «todas», local solo la suya (otra = 403 auditado), persistencia, cambiar sucursal cambia lo visible, sucursal inactiva descartada. |
+| `Feature/PermisosTest` (7) | Sin sesión→login, sin permiso→403 auditado, superadmin, granular, menú por permisos, roles ampliables, Gate dinámico. |
+| `Feature/AdminUsuariosTest` (8) | Crear usa sucursal activa, no gestiona otra sucursal (404), cambio de rol con antes/después, desactivar impide login, no auto-desactivación, último superadmin protegido, reset, validación. |
+| `Feature/PrivilegioAsignacionTest` (8) | Escalada de privilegios: no crear superadmin, no otorgar nacional, no asignar rol superior al propio ni inactivo, editar no escala, superadmin y autoridad expresa sí asignan lo permitido; todo auditado. |
+| `Feature/ImportacionLotesTest` (4) | Motor de importación: deduplicación por hash, registro de errores por fila, idempotencia del reproceso, tipo sin importador marca fallido. |
+
+## Qué se probó (checklist del alcance)
+
+Usuarios provisionales, roles y permisos, jerarquías, separación entre
+sucursales, accesos directos a rutas restringidas (403 auditado), manipulación
+de identificadores/parámetros (404/403), recuperación de contraseña, cierre de
+sesión, sesiones inválidas, intentos repetidos (bloqueo), importaciones por
+lotes, integridad de la base (migraciones + restricciones) y línea base de
+rendimiento local. La prueba de carga de 200 usuarios y el ensayo de
+restauración en staging quedan **[PENDIENTE LKW]** por requerir infraestructura
+(ver `DECISIONES_PENDIENTES_LKW.md`).
+
+## Errores 403 sin bucles
+
+La página de error calcula el destino según el estado real del usuario: sin
+sesión → login; con sesión y sin sucursal → selector; con sesión y sucursal →
+panel (que siempre renderiza, por lo que no vuelve a 403). Esto elimina los
+bucles de redirección.
+
+## Verificación en PostgreSQL (pendiente de ejecutar por el usuario)
+
+La suite corre en SQLite. Para validar además en PostgreSQL se incluye
+`phpunit.pgsql.xml` (base dedicada `lkw_test`, nunca la de desarrollo):
+
+```bash
+docker compose exec app bash -lc 'createdb -h db -U lkw lkw_test 2>/dev/null; \
+  vendor/bin/phpunit -c phpunit.pgsql.xml'
+```

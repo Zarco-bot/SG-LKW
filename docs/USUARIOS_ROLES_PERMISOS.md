@@ -1,0 +1,78 @@
+# Usuarios, roles y permisos
+
+## Modelo
+
+- **Permisos** con formato `modulo.accion` (p. ej. `usuarios.crear`). Se
+  resuelven con `Gate::before`; el superadministrador pasa todas las
+  verificaciones.
+- **Roles** son colecciones configurables de permisos, con un **alcance**
+  (`sucursal` o `nacional`). Editables desde Administración → Roles y permisos,
+  y ampliables **sin reprogramar**.
+- **Usuarios** tienen un rol y una sucursal principal; su alcance puede
+  sobrescribir el del rol.
+- Toda verificación ocurre **en el servidor** (middleware `permiso:` en las
+  rutas). Ocultar botones o ítems de menú es solo cosmético.
+
+## Catálogo de permisos (Fase 0)
+
+Solo existen los módulos de administración; los módulos de negocio añadirán sus
+permisos cuando se construyan.
+
+| Módulo | Acciones |
+|---|---|
+| `panel` | ver |
+| `usuarios` | ver, crear, editar, desactivar, resetear_password |
+| `roles` | ver, crear, editar |
+| `sucursales` | ver, editar |
+| `auditoria` | ver |
+| `privilegios` | otorgar_nacional (privilegio especial) |
+
+`privilegios.otorgar_nacional` es especial: **no** se incluye en el comodín
+`usuarios.*`; por defecto solo lo tiene el superadministrador. Sin él, ni
+siquiera un administrador de usuarios puede conceder alcance nacional.
+
+## Roles iniciales — PROVISIONALES
+
+> Estos 13 roles son una **propuesta de la Fase 0**, claramente provisional.
+> Reflejan las áreas de LKW y **deben ser revisados y aprobados** (ver
+> `DECISIONES_PENDIENTES_LKW.md`). Se editan desde la administración sin tocar
+> código. La mayoría de los roles operativos solo tienen `panel.ver` porque sus
+> módulos aún no existen: ganarán permisos cuando se construyan.
+
+| Rol (slug) | Nombre | Alcance | Permisos iniciales | Activo |
+|---|---|---|---|---|
+| superadmin | Superadministrador | nacional | TODOS | sí |
+| gerente_general | Gerente General | nacional | panel.ver, usuarios.ver, roles.ver, sucursales.ver, auditoria.ver | sí |
+| gerente_servicios | Gerente de Servicios | nacional | panel.ver, usuarios.ver | sí |
+| jefe_administrativo | Jefe Administrativo Nacional | nacional | panel.ver, usuarios.*, sucursales.ver, auditoria.ver | sí |
+| jefe_taller | Jefe de Taller | sucursal | panel.ver | sí |
+| tecnico | Técnico | sucursal | panel.ver | sí |
+| asistente_comercial | Asistente Administrativa Comercial | sucursal | panel.ver | sí |
+| ventas_repuestos | Ejecutivo de Ventas de Repuestos | sucursal | panel.ver | sí |
+| almacen | Personal de Almacén | sucursal | panel.ver | sí |
+| rrhh | Recursos Humanos | nacional | panel.ver, usuarios.ver | sí |
+| marketing | Marketing | nacional | panel.ver | sí |
+| consulta | Usuario de consulta | sucursal | panel.ver | sí |
+| cliente | Cliente (futuro) | sucursal | — | **no** |
+
+## Prevención de escalada de privilegios (server-side)
+
+Reglas comprobadas en el servidor al crear o editar usuarios:
+
+- Solo un superadministrador puede crear o asignar el rol superadministrador.
+- Nadie puede asignar un rol con **más** permisos que los propios.
+- El alcance **nacional** exige el privilegio `privilegios.otorgar_nacional`.
+- No se pueden asignar roles **inactivos**.
+- Se protege al **último** superadministrador activo (no puede degradarse).
+- La edición no permite escalar de forma indirecta.
+- Cada intento indebido queda **auditado** (`acceso_denegado`).
+
+Estas reglas están cubiertas por pruebas automatizadas (ver `PRUEBAS_FASE_0.md`).
+
+## Cuenta inicial
+
+El seeder crea una cuenta de administración (`SEED_ADMIN_EMAIL`, por defecto
+`admin@lkw.local`). En desarrollo, si no se define `SEED_ADMIN_PASSWORD`, se
+genera una contraseña aleatoria que se muestra **una sola vez** en consola. En
+staging/producción `SEED_ADMIN_PASSWORD` es obligatoria. No hay contraseñas en
+el repositorio.

@@ -1,0 +1,51 @@
+# Dependencias (se reproducen con composer install / npm install)
+/vendor
+/node_modules
+
+# Entorno y secretos — NUNCA en el repositorio
+.env
+.env.*
+!.env.example
+!.env.testing
+auth.json
+*.key
+*.pem
+oauth-*.pfx
+
+# Almacenamiento, subidas, cachés y bases de datos locales
+/storage/*.key
+/storage/app/private/*
+/storage/app/public/*
+!/storage/app/public/.gitkeep
+/storage/framework/cache/data/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+/storage/logs/*
+/public/storage
+/public/build
+/public/hot
+*.sqlite
+*.sqlite3
+
+# Respaldos de base de datos
+/backups
+*.sql
+*.dump
+*.sql.gz
+
+# Artefactos de tiempo de ejecucion (Docker/supervisor)
+supervisord.log
+supervisord.pid
+*.pid
+/sg-lkw-fase0.bundle
+git-danado-backup-*.tar.gz
+
+# Herramientas
+/.phpunit.cache
+/.phpunit.result.cache
+.php-cs-fixer.cache
+/.idea
+/.vscode
+/.fleet
+.DS_Store
+Thumbs.db

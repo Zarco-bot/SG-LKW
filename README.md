@@ -1,0 +1,139 @@
+# Sistema de Gestión LKW Bolivia — SG-LKW (Fase 0)
+
+Plataforma base (segura y multi-sucursal) sobre la que se construirán las fases
+siguientes del Sistema de Gestión de LKW Bolivia (talleres de La Paz, Cochabamba
+y Santa Cruz).
+
+**Esta entrega es solo la Fase 0**: arquitectura, base de datos inicial,
+autenticación, selección obligatoria de sucursal, aislamiento por sucursal,
+roles y permisos dinámicos, administración, auditoría, motor de importación por
+lotes, interfaz base, pruebas e infraestructura documentada. **No incluye** los
+módulos de taller, proformas, almacén, contabilidad, RRHH ni reportes (aparecen
+como accesos deshabilitados).
+
+## Tecnologías
+
+| Capa | Tecnología |
+|---|---|
+| Backend | PHP 8.3 · Laravel 11 (monolito modular, MVC) |
+| Base de datos | PostgreSQL 16 (producción/dev) · SQLite en memoria (pruebas) |
+| Interfaz | Blade + sistema visual propio (`public/css/lkw.css`, sin CDN) |
+| Autenticación | Sesiones + CSRF + cookies HttpOnly/SameSite |
+| Contenedores | Docker Compose — proyecto `sg-lkw` (app + PostgreSQL + Mailpit) |
+| Pruebas | PHPUnit · Laravel Pint |
+
+Justificación del stack: `docs/HERRAMIENTAS.md` · Arquitectura: `docs/ARQUITECTURA.md`.
+
+## Requisitos
+
+- Docker Desktop (recomendado), **o** PHP 8.3 + Composer 2 + PostgreSQL 16.
+- Extensiones PHP: `pdo_pgsql`, `pdo_sqlite`, `mbstring`, `dom`, `openssl`,
+  `tokenizer`, `intl`, `bcmath`, `zip`.
+
+## Levantar el proyecto desde cero (con Docker, recomendado)
+
+```bash
+# 1. Variables de entorno (sin secretos; edita DB_PASSWORD si quieres)
+cp .env.example .env
+
+# 2. Construir y levantar contenedores (app + PostgreSQL + Mailpit)
+docker compose up -d --build
+
+# 3. Dependencias (incluye las de desarrollo, para poder correr pruebas)
+docker compose exec app composer install
+
+# 4. Clave de la aplicación
+docker compose exec app php artisan key:generate
+
+# 5. Migraciones + datos iniciales (base vacía)
+docker compose exec app php artisan migrate --seed
+
+# 6. Pruebas
+docker compose exec app php artisan test
+```
+
+- Aplicación: **http://localhost:8080**
+- Correos de prueba (Mailpit): **http://localhost:8025**
+- Salud: **http://localhost:8080/health**
+- PostgreSQL en el host: puerto **5433** (dentro de Docker, `db:5432`).
+
+El nombre de proyecto Docker es **`sg-lkw`** (contenedores `sg-lkw-*`, volumen
+`sg-lkw_pgdata`): no choca con proyectos anteriores.
+
+## Levantar sin Docker
+
+```bash
+composer install
+cp .env.example .env
+# editar .env: DB_HOST=127.0.0.1, DB_PORT=5433 (o tu PostgreSQL), DB_DATABASE=sg_lkw
+php artisan key:generate
+php artisan migrate --seed
+php artisan serve            # http://localhost:8000
+```
+
+## Comandos de base de datos
+
+```bash
+php artisan migrate --seed          # migrar + datos iniciales (idempotente)
+php artisan migrate:fresh --seed    # recrear desde cero (borra todo; solo dev)
+php artisan db:seed                 # re-sembrar (no duplica)
+```
+
+Datos iniciales: 3 sucursales (**La Paz, Cochabamba, Santa Cruz**), 13 roles
+provisionales, el catálogo de permisos y **una** cuenta de administración.
+
+## Usuarios iniciales de prueba
+
+La Fase 0 siembra **solo la cuenta de administración**; el resto de usuarios se
+crean desde la administración (el registro público está deshabilitado).
+
+- **Administrador:** `admin@lkw.local` (o el `SEED_ADMIN_EMAIL` que definas).
+  - En **desarrollo**, si no fijas `SEED_ADMIN_PASSWORD`, el seeder genera una
+    contraseña aleatoria y la muestra **una sola vez en la consola** del comando
+    `migrate --seed`. Se exige cambiarla al entrar.
+  - En **staging/producción** `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` son
+    obligatorias; si faltan, el seeder se detiene. No hay contraseñas por defecto.
+
+Para probar roles y aislamiento entre sucursales, entra como administrador y crea
+usuarios con los roles provisionales (`docs/USUARIOS_ROLES_PERMISOS.md`),
+asignándoles distintas sucursales.
+
+## Flujo de acceso
+
+```
+Login  →  Seleccionar sucursal  →  "Mi trabajo de hoy"  →  módulos filtrados
+```
+
+La sucursal activa se guarda en la sesión del servidor y filtra todo lo visible.
+Los permisos se verifican **en el servidor**; ocultar botones es solo cosmético.
+Los errores 403 llevan a un destino válido según el estado (sin bucles).
+
+## Pruebas y calidad
+
+```bash
+php artisan test            # SQLite en memoria; no toca tu base de desarrollo
+vendor/bin/pint --test      # estilo de código
+composer audit              # dependencias vulnerables (requiere red)
+```
+
+Resultado real de esta entrega: **60 pruebas, 216 aserciones, 0 fallos**
+(incluye aislamiento por sucursal, escalada de privilegios e importación por
+lotes). Ver `docs/PRUEBAS_FASE_0.md`.
+
+## Documentación (`docs/`)
+
+Diagnóstico del traslado, alcance, arquitectura, herramientas, base de datos,
+diccionario de datos, usuarios/roles/permisos, sucursales, seguridad,
+importación de datos, respaldo y restauración, despliegue, pruebas, decisiones
+pendientes de LKW, entrega y configuración de Git.
+
+## Repositorio Git
+
+Repositorio propio, independiente. Historia en `sg-lkw-fase0.bundle`; cómo
+dejarlo funcionando en `docs/GIT.md`.
+
+## Reproducibilidad
+
+`vendor/` no se versiona: se reproduce con `composer install` desde
+`composer.lock` (versiones exactas). No se requieren pasos manuales fuera de este
+README.

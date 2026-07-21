@@ -1,0 +1,63 @@
+# ============================================================
+# SG-LKW — Entorno de DESARROLLO reproducible con Docker Compose.
+#   docker compose up -d --build
+#   docker compose exec app php artisan migrate --seed
+# La app queda en http://localhost:8080
+#
+# Nombre de proyecto propio (sg-lkw): aisla contenedores, red y volumenes de
+# cualquier proyecto anterior. Los volumenes reales quedan como
+# "sg-lkw_pgdata", distintos de los del proyecto viejo.
+# ============================================================
+name: sg-lkw
+
+services:
+  app:
+    build: .
+    image: sg-lkw-app:local
+    container_name: sg-lkw-app
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      # En desarrollo se monta el codigo; en produccion se usa la imagen tal cual.
+      - .:/var/www/html
+      - /var/www/html/vendor
+    networks: [sglkw]
+
+  db:
+    image: postgres:16-alpine
+    container_name: sg-lkw-db
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-sg_lkw}
+      POSTGRES_USER: ${DB_USERNAME:-lkw}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-lkw_dev}
+    ports:
+      - "5433:5432"   # 5433 en el host para no chocar con otro Postgres local
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-lkw} -d ${DB_DATABASE:-sg_lkw}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [sglkw]
+
+  # Buzon de correo para probar la recuperacion de contrasena en desarrollo.
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: sg-lkw-mailpit
+    ports:
+      - "8025:8025"   # interfaz web
+      - "1025:1025"   # SMTP
+    networks: [sglkw]
+
+volumes:
+  pgdata:
+
+networks:
+  sglkw:
+    driver: bridge
