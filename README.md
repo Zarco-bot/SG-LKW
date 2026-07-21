@@ -33,32 +33,50 @@ Justificación del stack: `docs/HERRAMIENTAS.md` · Arquitectura: `docs/ARQUITEC
 ## Levantar el proyecto desde cero (con Docker, recomendado)
 
 ```bash
-# 1. Variables de entorno (sin secretos; edita DB_PASSWORD si quieres)
+# 1. Variables de entorno. El .env.example trae una contrasena SOLO para
+#    desarrollo local (DB_PASSWORD=sg_lkw_local_dev), la MISMA que usa el
+#    contenedor de PostgreSQL. No es apta para produccion.
 cp .env.example .env
 
-# 2. Construir y levantar contenedores (app + PostgreSQL + Mailpit)
+# 2. Construir y levantar contenedores (app + PostgreSQL + Mailpit + worker)
 docker compose up -d --build
 
 # 3. Dependencias (incluye las de desarrollo, para poder correr pruebas)
 docker compose exec app composer install
 
-# 4. Clave de la aplicación
+# 4. Clave de la aplicacion (ANTES de cualquier cacheo de configuracion)
 docker compose exec app php artisan key:generate
 
-# 5. Migraciones + datos iniciales (base vacía)
+# 5. Limpiar caches para que se lea el .env actual (clave y credenciales)
+docker compose exec app php artisan optimize:clear
+
+# 6. Migraciones + datos iniciales (base vacia)
 docker compose exec app php artisan migrate --seed
 
-# 6. Pruebas
+# 7. Pruebas
 docker compose exec app php artisan test
 ```
+
+> **PowerShell (Windows):** los comandos `docker compose ...` son idénticos. Solo
+> cambia la copia del archivo: usa `Copy-Item .env.example .env` en lugar de `cp`.
+> Cada comando va en una sola línea (sin continuaciones).
+
+> **`.env` ya incluido:** este proyecto trae un `.env` local listo para
+> desarrollo (fuera de Git, con `APP_KEY` y la contraseña local). Si partes de
+> cero en otra máquina, haz el paso 1 y el paso 4.
 
 - Aplicación: **http://localhost:8080**
 - Correos de prueba (Mailpit): **http://localhost:8025**
 - Salud: **http://localhost:8080/health**
 - PostgreSQL en el host: puerto **5433** (dentro de Docker, `db:5432`).
+- **Worker de colas** (`sg-lkw-worker`): procesa los jobs en segundo plano;
+  compruébalo con `docker compose ps` (estado `running`) y con
+  `docker compose logs worker`.
 
 El nombre de proyecto Docker es **`sg-lkw`** (contenedores `sg-lkw-*`, volumen
-`sg-lkw_pgdata`): no choca con proyectos anteriores.
+`sg-lkw_pgdata`): no choca con proyectos anteriores. El orden importa: `key:generate`
+va **antes** de cualquier `config:cache`; en desarrollo el contenedor no cachea la
+configuración (lee el `.env` en cada arranque).
 
 ## Levantar sin Docker
 
@@ -116,9 +134,9 @@ vendor/bin/pint --test      # estilo de código
 composer audit              # dependencias vulnerables (requiere red)
 ```
 
-Resultado real de esta entrega: **60 pruebas, 216 aserciones, 0 fallos**
-(incluye aislamiento por sucursal, escalada de privilegios e importación por
-lotes). Ver `docs/PRUEBAS_FASE_0.md`.
+Resultado real de esta entrega: **66 pruebas, 236 aserciones, 0 fallos**
+(incluye aislamiento por sucursal, escalada de privilegios al asignar y al
+**editar** roles, e importación por lotes). Ver `docs/PRUEBAS_FASE_0.md`.
 
 ## Documentación (`docs/`)
 

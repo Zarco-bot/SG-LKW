@@ -72,8 +72,17 @@ se procesa.
 fila, idempotencia del reproceso y el caso de `tipo` sin importador. Ver
 `PRUEBAS_FASE_0.md`.
 
-## Ejecución en segundo plano
+## Ejecución en segundo plano (worker de colas)
 
-En desarrollo, `QUEUE_CONNECTION=database`; procesar la cola con
-`php artisan queue:work`. Las tablas de colas (`jobs`, `failed_jobs`,
-`job_batches`) ya existen. En producción se recomienda un worker supervisado.
+`QUEUE_CONNECTION=database`; las tablas de colas (`jobs`, `failed_jobs`,
+`job_batches`) ya existen. El `docker-compose.yml` incluye un servicio
+**`worker`** (`sg-lkw-worker`) que ejecuta `php artisan queue:work`, espera a que
+PostgreSQL esté disponible y se reinicia si falla. Se comprueba con
+`docker compose ps` (estado `running`) y `docker compose logs worker`. Sin
+Docker, se procesa con `php artisan queue:work`.
+
+> **Alcance actual:** existe el **motor** de importación y el **worker** que
+> procesa la cola, pero **no** hay todavía un importador empresarial real
+> (clientes, vehículos, repuestos…). Esos importadores se implementarán cuando
+> LKW entregue el archivo definitivo. Hasta entonces, el mapa
+> `config('importacion.importadores')` está vacío a propósito.

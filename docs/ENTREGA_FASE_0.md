@@ -28,7 +28,7 @@ contabilidad, RRHH, estadísticas, IA); aparecen solo como accesos deshabilitado
 | 12 | Pruebas de aislamiento entre sucursales | ✅ |
 | 13 | Administración de usuarios/roles/permisos | ✅ |
 | 14 | Errores 403 sin bucles | ✅ (destino según estado) |
-| 15 | Pruebas automatizadas pasan | ✅ 60/60 |
+| 15 | Pruebas automatizadas pasan | ✅ 66/66 |
 | 16 | Documentación completa | ✅ (esta carpeta `docs/`) |
 | 17 | Proyecto anterior intacto | ✅ (no se tocó `lkw-app-v2`) |
 
@@ -36,9 +36,41 @@ Los puntos 4 y 5 requieren Docker/PostgreSQL en la máquina del usuario y no
 pudieron ejecutarse en el entorno de construcción; la configuración está lista y
 los comandos exactos están en el README y en `PRUEBAS_FASE_0.md`.
 
+## Estado real (clasificación)
+
+**La Fase 0 NO está terminada.** Estado honesto por categoría:
+
+**Base implementada** (código presente en el repositorio)
+: Autenticación, usuarios/roles/permisos configurables con verificación
+  server-side (incluida la anti-escalada al asignar y al editar roles), flujo de
+  sucursal con aislamiento, auditoría, administración, 403 sin bucles, motor de
+  importación por lotes + worker de colas, Docker (app/PostgreSQL/Mailpit/worker),
+  contraseña local consistente.
+
+**Verificado localmente** (ejecutado por mí, con resultado real)
+: `php artisan test` → **66/66, 236 aserciones**; `migrate:fresh --seed` limpio
+  en base vacía (SQLite); `vendor/bin/pint --test` sin observaciones;
+  `docker compose` validado estructuralmente (YAML + coherencia de contraseña).
+
+**Implementado, pendiente de ejecutar** (necesita Docker/PostgreSQL en tu máquina)
+: `docker compose up/ps`, conexión real Laravel→PostgreSQL, worker `queue:work`
+  corriendo, y la suite contra PostgreSQL (`phpunit.pgsql.xml`, base `lkw_test`).
+  Comandos exactos en el README y `PRUEBAS_FASE_0.md`.
+
+**Pendiente de LKW** (información, aprobación o presupuesto)
+: Servidor de producción, dominio y HTTPS, acceso real desde las tres ciudades,
+  SMTP real, importación del archivo definitivo, **vista nacional** (mientras no
+  se apruebe), prueba de carga de 200 usuarios, restauración en staging,
+  monitoreo, RPO/RTO. Ver `DECISIONES_PENDIENTES_LKW.md`.
+
+**Pendiente para cerrar la Fase 0**
+: Ejecutar la verificación en Docker/PostgreSQL, correr la suite en PostgreSQL,
+  aprobar la matriz de roles, UAT con las 3 sucursales y aceptación formal del
+  cliente.
+
 ## Resultado de pruebas
 
-`php artisan test` → **60 pruebas, 216 aserciones, 0 fallos** (SQLite en
+`php artisan test` → **66 pruebas, 236 aserciones, 0 fallos** (SQLite en
 memoria). `migrate:fresh --seed` limpio (12 migraciones + 4 seeders).
 `vendor/bin/pint --test` sin observaciones.
 
@@ -49,7 +81,9 @@ cp .env.example .env
 docker compose up -d --build
 docker compose exec app composer install
 docker compose exec app php artisan key:generate
+docker compose exec app php artisan optimize:clear
 docker compose exec app php artisan migrate --seed
+docker compose ps            # app, db, mailpit y worker en estado "running"
 # App en http://localhost:8080 · Mailpit en http://localhost:8025
 ```
 

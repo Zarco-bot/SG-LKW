@@ -16,7 +16,7 @@ vendor/bin/phpunit
 ## Resultado real
 
 - Entorno: PHP 8.3, Laravel 11, SQLite en memoria.
-- **OK — 60 pruebas, 216 aserciones, 0 fallos.**
+- **OK — 66 pruebas, 236 aserciones, 0 fallos.**
 - `migrate:fresh --seed` sobre una base vacía: 12 migraciones + 4 seeders, sin
   errores (3 sucursales, 13 roles —12 activos + 1 inactivo—, 13 permisos, 1
   cuenta de administración).
@@ -34,6 +34,8 @@ vendor/bin/phpunit
 | `Feature/PermisosTest` (7) | Sin sesión→login, sin permiso→403 auditado, superadmin, granular, menú por permisos, roles ampliables, Gate dinámico. |
 | `Feature/AdminUsuariosTest` (8) | Crear usa sucursal activa, no gestiona otra sucursal (404), cambio de rol con antes/después, desactivar impide login, no auto-desactivación, último superadmin protegido, reset, validación. |
 | `Feature/PrivilegioAsignacionTest` (8) | Escalada de privilegios: no crear superadmin, no otorgar nacional, no asignar rol superior al propio ni inactivo, editar no escala, superadmin y autoridad expresa sí asignan lo permitido; todo auditado. |
+| `Feature/PrivilegioAsignacionTest` (8) | Escalada al **asignar** rol/alcance a usuarios (UsuarioController): no crear superadmin, no otorgar nacional, no rol superior ni inactivo; todo auditado. |
+| `Feature/RolPermisoEdicionTest` (6) | Escalada al **editar** roles (RolController): no agregar permisos que el actor no posee, no editar el propio rol para escalar, no volver nacional sin autoridad, privilegios especiales solo superadmin; superadmin sí edita lo autorizado; rechazos auditados. |
 | `Feature/ImportacionLotesTest` (4) | Motor de importación: deduplicación por hash, registro de errores por fila, idempotencia del reproceso, tipo sin importador marca fallido. |
 
 ## Qué se probó (checklist del alcance)

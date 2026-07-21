@@ -67,7 +67,19 @@ Reglas comprobadas en el servidor al crear o editar usuarios:
 - La edición no permite escalar de forma indirecta.
 - Cada intento indebido queda **auditado** (`acceso_denegado`).
 
-Estas reglas están cubiertas por pruebas automatizadas (ver `PRUEBAS_FASE_0.md`).
+Reglas equivalentes al **editar un rol y su matriz de permisos**
+(`RolController`), también en el servidor y dentro de una transacción:
+
+- No se pueden **agregar a un rol permisos que el actor no posee**.
+- `privilegios.otorgar_nacional` y demás privilegios especiales solo los concede
+  el **superadministrador**.
+- Volver **nacional** un rol exige autoridad expresa (`privilegios.otorgar_nacional`).
+- Un usuario **no puede editar su propio rol** para aumentar sus privilegios.
+- Los **roles de sistema** (`superadmin`, `es_sistema`) no se modifican.
+- Cada intento rechazado queda **auditado**.
+
+Estas reglas están cubiertas por pruebas automatizadas (`PrivilegioAsignacionTest`
+y `RolPermisoEdicionTest`; ver `PRUEBAS_FASE_0.md`).
 
 ## Cuenta inicial
 

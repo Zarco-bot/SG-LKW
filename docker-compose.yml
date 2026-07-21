@@ -34,7 +34,7 @@ services:
     environment:
       POSTGRES_DB: ${DB_DATABASE:-sg_lkw}
       POSTGRES_USER: ${DB_USERNAME:-lkw}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-lkw_dev}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-sg_lkw_local_dev}
     ports:
       - "5433:5432"   # 5433 en el host para no chocar con otro Postgres local
     volumes:
@@ -53,6 +53,25 @@ services:
     ports:
       - "8025:8025"   # interfaz web
       - "1025:1025"   # SMTP
+    networks: [sglkw]
+
+  # Trabajador de colas: procesa los jobs en segundo plano (importaciones por
+  # lotes, etc.). Misma imagen y configuracion que la app; espera a PostgreSQL;
+  # se reinicia si falla. Comprobar con: docker compose ps  (estado "running").
+  worker:
+    build: .
+    image: sg-lkw-app:local
+    container_name: sg-lkw-worker
+    command: php artisan queue:work --sleep=3 --tries=3 --max-time=3600
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - .:/var/www/html
+      - /var/www/html/vendor
+    restart: on-failure
     networks: [sglkw]
 
 volumes:
