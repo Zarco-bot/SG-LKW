@@ -21,7 +21,15 @@ RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoload
 
 # Codigo de la aplicacion
 COPY . .
-RUN composer dump-autoload --optimize \
+# Eliminar cualquier cache de arranque generada en desarrollo ANTES de regenerar
+# el autoload y el descubrimiento de paquetes. Sin esto, un
+# bootstrap/cache/packages.php viejo (que referencia dependencias de require-dev
+# como nunomaduro/collision) rompe el build al instalar con --no-dev
+# (Class "...CollisionServiceProvider" not found). El .dockerignore ya evita
+# copiarlo; este 'rm' es una red de seguridad idempotente.
+RUN rm -f bootstrap/cache/*.php \
+    && mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
+    && composer dump-autoload --optimize \
     && chown -R www-data:www-data storage bootstrap/cache \
     && cp docker/opcache.ini "$PHP_INI_DIR/conf.d/opcache.ini"
 

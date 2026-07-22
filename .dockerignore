@@ -1,0 +1,50 @@
+# ============================================================
+# Contexto de build de Docker. Lo listado aqui NO se copia a la imagen.
+# Evita el fallo de build por caches de desarrollo (por ejemplo un
+# bootstrap/cache/packages.php que referencia dependencias de require-dev
+# como nunomaduro/collision, ausentes al instalar con --no-dev).
+# ============================================================
+
+# Control de versiones
+.git
+.gitattributes
+.gitignore
+
+# Entorno y secretos (se inyectan en runtime, no en la imagen)
+.env
+.env.*
+!.env.example
+
+# Dependencias: se instalan dentro de la imagen (composer install --no-dev)
+vendor
+node_modules
+
+# Caches de arranque generadas en desarrollo (CAUSA DEL FALLO)
+bootstrap/cache/*.php
+
+# Storage: caches, sesiones, vistas y logs de runtime.
+# (Los directorios se recrean vacios en el Dockerfile con mkdir -p, para que
+#  existan en la imagen aunque aqui se excluya su contenido.)
+storage/framework/cache
+storage/framework/sessions
+storage/framework/views
+storage/logs
+
+# Bases locales, respaldos y artefactos
+*.sqlite
+*.sqlite3
+/backups
+*.sql
+*.dump
+*.sql.gz
+sg-lkw-fase0.bundle
+git-danado-backup-*.tar.gz
+
+# Herramientas y varios
+.phpunit.result.cache
+.phpunit.cache
+supervisord.log
+supervisord.pid
+*.pid
+.DS_Store
+Thumbs.db
