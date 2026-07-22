@@ -16,11 +16,26 @@ vendor/bin/phpunit
 ## Resultado real
 
 - Entorno: PHP 8.3, Laravel 11, SQLite en memoria.
-- **OK — 66 pruebas, 236 aserciones, 0 fallos.**
+- **66 pruebas, 236 aserciones, 0 fallos** — verificado en verde.
 - `migrate:fresh --seed` sobre una base vacía: 12 migraciones + 4 seeders, sin
   errores (3 sucursales, 13 roles —12 activos + 1 inactivo—, 13 permisos, 1
   cuenta de administración).
 - `vendor/bin/pint --test`: sin observaciones de estilo.
+
+### Añadido: paginación (2 pruebas, pendientes de ejecutar)
+
+Tras corregir la vista de paginación faltante (`vendor.pagination.lkw`) se
+agregaron 2 pruebas (`PaginacionUsuariosTest`), llevando la suite a **68**. Se
+validaron de forma estática (Blade balanceado, clases CSS existentes,
+referencias correctas) pero **aún no se ejecutaron** en este entorno de
+construcción (sin PHP/Docker disponibles). Ejecuta la suite aislada para
+confirmarlas:
+
+```bash
+docker compose exec -e APP_ENV=testing -e DB_CONNECTION=sqlite \
+  -e DB_DATABASE=:memory: -e SESSION_DRIVER=array -e CACHE_STORE=array \
+  app vendor/bin/phpunit
+```
 
 ## Cobertura por archivo
 
@@ -37,6 +52,7 @@ vendor/bin/phpunit
 | `Feature/PrivilegioAsignacionTest` (8) | Escalada al **asignar** rol/alcance a usuarios (UsuarioController): no crear superadmin, no otorgar nacional, no rol superior ni inactivo; todo auditado. |
 | `Feature/RolPermisoEdicionTest` (6) | Escalada al **editar** roles (RolController): no agregar permisos que el actor no posee, no editar el propio rol para escalar, no volver nacional sin autoridad, privilegios especiales solo superadmin; superadmin sí edita lo autorizado; rechazos auditados. |
 | `Feature/ImportacionLotesTest` (4) | Motor de importación: deduplicación por hash, registro de errores por fila, idempotencia del reproceso, tipo sin importador marca fallido. |
+| `Feature/PaginacionUsuariosTest` (2) | La lista de usuarios (>15) renderiza la paginación propia (`vendor.pagination.lkw`): nav accesible, enlace a página 2 y «Anterior»/página activa en la segunda. |
 
 ## Qué se probó (checklist del alcance)
 

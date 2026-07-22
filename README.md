@@ -47,14 +47,17 @@ docker compose exec app composer install
 # 4. Clave de la aplicacion (ANTES de cualquier cacheo de configuracion)
 docker compose exec app php artisan key:generate
 
-# 5. Limpiar caches para que se lea el .env actual (clave y credenciales)
-docker compose exec app php artisan optimize:clear
-
-# 6. Migraciones + datos iniciales (base vacia)
+# 5. Migraciones + datos iniciales (base vacia)
 docker compose exec app php artisan migrate --seed
 
-# 7. Pruebas
-docker compose exec app php artisan test
+# 6. Limpiar caches para que se lea el .env actual (clave y credenciales)
+docker compose exec app php artisan optimize:clear
+
+# 7. Pruebas (suite AISLADA; ver la nota mas abajo)
+docker compose exec \
+  -e APP_ENV=testing -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: \
+  -e SESSION_DRIVER=array -e CACHE_STORE=array \
+  app vendor/bin/phpunit
 ```
 
 > **PowerShell (Windows):** los comandos `docker compose ...` son idénticos. Solo
@@ -128,15 +131,33 @@ Los errores 403 llevan a un destino válido según el estado (sin bucles).
 
 ## Pruebas y calidad
 
+La suite usa **SQLite en memoria** y una sesión/caché de tipo `array`. El
+contenedor corre con `APP_ENV=local`, así que **no** asumas que
+`php artisan test` toma el entorno de pruebas por sí solo: ejecútala **aislada**,
+forzando el entorno de test (así queda garantizado que no toca la base de
+desarrollo):
+
 ```bash
-php artisan test            # SQLite en memoria; no toca tu base de desarrollo
-vendor/bin/pint --test      # estilo de código
-composer audit              # dependencias vulnerables (requiere red)
+# Dentro de Docker — suite AISLADA (recomendado)
+docker compose exec \
+  -e APP_ENV=testing -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: \
+  -e SESSION_DRIVER=array -e CACHE_STORE=array \
+  app vendor/bin/phpunit
+
+# Estilo de código y auditoría de dependencias
+docker compose exec app vendor/bin/pint --test
+docker compose exec app composer audit
 ```
 
-Resultado real de esta entrega: **66 pruebas, 236 aserciones, 0 fallos**
-(incluye aislamiento por sucursal, escalada de privilegios al asignar y al
-**editar** roles, e importación por lotes). Ver `docs/PRUEBAS_FASE_0.md`.
+`phpunit.xml` ya fija esas variables con `force="true"`; pasarlas de forma
+explícita evita cualquier duda cuando el contenedor arranca en `APP_ENV=local`.
+
+La suite cubre **68 pruebas** (aislamiento por sucursal, escalada de privilegios
+al asignar y al **editar** roles, importación por lotes y **renderizado de la
+paginación** de usuarios). Las 66 previas se verificaron en verde; las 2 nuevas
+de paginación se añadieron junto con el arreglo de la vista y **deben ejecutarse
+con el comando aislado de arriba** para confirmarlas en tu entorno. Ver
+`docs/PRUEBAS_FASE_0.md`.
 
 ## Documentación (`docs/`)
 

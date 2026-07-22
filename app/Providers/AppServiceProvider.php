@@ -16,6 +16,6 @@ class AppServiceProvider extends ServiceProvider
     {
         // Paginacion con el estilo propio (sin depender de Tailwind/Bootstrap).
         Paginator::defaultView('vendor.pagination.lkw');
-        Paginator::defaultSimpleView('vendor.pagination.lkw');
+        Paginator::defaultSimpleView('vendor.pagination.lkw-simple');
     }
 }

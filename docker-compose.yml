@@ -71,7 +71,9 @@ services:
     volumes:
       - .:/var/www/html
       - /var/www/html/vendor
-    restart: on-failure
+    # unless-stopped: queue:work con --max-time=3600 termina de forma limpia tras
+    # una hora; Docker lo vuelve a levantar salvo que lo detengas expresamente.
+    restart: unless-stopped
     networks: [sglkw]
 
 volumes:
