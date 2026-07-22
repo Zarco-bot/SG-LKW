@@ -99,3 +99,37 @@ scripts/                    respaldo/restauracion, k6
 tests/Feature | tests/Unit
 docs/                       esta documentacion
 ```
+
+## Escalabilidad y estado (sin estado local)
+
+El monolito está preparado para ejecutarse en **varias instancias** sin
+reconstruirse. El estado NO vive en el disco de una instancia:
+
+- **Sesiones, caché y colas** por configuración (`SESSION_DRIVER`, `CACHE_STORE`,
+  `QUEUE_CONNECTION`): `database` al inicio, `redis` en el nivel medio. El código
+  usa las fachadas, no un driver concreto.
+- **Archivos** con `Storage` (disco local privado en dev; S3 en prod vía
+  `FILESYSTEM_DISK`/`IMPORTACION_DISCO`). Ninguna instancia depende de archivos
+  temporales de otra; los importadores leen/escriben por `Storage`.
+- **Configuración y secretos** por variables de entorno.
+- **Logs** a `stderr` en producción (`LOG_CHANNEL=stderr`) para el recolector.
+- **Salud:** `/health` (liveness) y `/health/ready` (readiness: app + BD).
+
+Ruta de crecimiento, indicadores y qué no hacer: `ESCALABILIDAD.md`. Producción
+escalable: `docker-compose.prod.yml` y `DESPLIEGUE.md`.
+
+## Almacenamiento de archivos: límites y reglas
+
+Fotos, PDF y documentos **no** se guardan en PostgreSQL: van a `Storage`/S3. Toda
+referencia a archivos usa `Storage` (nunca rutas físicas). Reglas a aplicar
+cuando lleguen los módulos que suban archivos:
+
+- **Tipos permitidos** y **tamaño máximo** validados en el servidor (p. ej.
+  imágenes `jpg/png/webp`, documentos `pdf`; límite configurable por tipo).
+- **Nombres seguros**: nombre generado (hash/uuid), sin datos del usuario ni
+  rutas relativas; extensión validada por contenido, no solo por el nombre.
+- **Visibilidad privada** por defecto; acceso mediante URLs temporales firmadas.
+- **Eliminación controlada** vía `Storage::delete` cuando el registro dueño se
+  borra (o política de retención).
+- **S3/Spaces no es un respaldo por sí mismo**: hay que versionar/respaldar los
+  objetos según la política (ver `BACKUP_Y_RESTAURACION.md`).

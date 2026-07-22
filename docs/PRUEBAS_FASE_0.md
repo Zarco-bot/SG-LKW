@@ -15,11 +15,17 @@ vendor/bin/phpunit
 
 ## Resultado real
 
-### SQLite en memoria (suite rápida) — confirmado
+### SQLite en memoria (suite rápida) — confirmado (68) + escalabilidad (nuevas, sin ejecutar)
 - Entorno: PHP 8.3, Laravel 11, SQLite en memoria.
-- **68 pruebas, 243 aserciones, 0 fallos** (incluye las 2 de paginación).
-- `vendor/bin/pint --test`: **75 archivos**, sin observaciones de estilo.
-- `migrate:fresh --seed` sobre una base vacía: 12 migraciones + 4 seeders
+- **68 pruebas, 243 aserciones, 0 fallos** confirmadas antes de esta iteración.
+- **Nuevas de escalabilidad de importación** (`ImportacionArchivoTest`,
+  `ImportacionMemoriaTest`): **añadidas pero NO ejecutadas** en este entorno de
+  construcción (sin PHP/Docker). Se validaron de forma estática (balance de
+  llaves/paréntesis, imports). Deben correrse con el comando de abajo para
+  confirmarlas; la migración `..._000013` añade columnas a `lotes_importacion`.
+- `vendor/bin/pint --test`: **75 archivos** (antes de esta iteración). Los
+  archivos nuevos deben pasar Pint también al ejecutarlo.
+- `migrate:fresh --seed` sobre una base vacía: **13 migraciones** + 4 seeders
   (3 sucursales, 13 roles —12 activos + 1 inactivo—, 13 permisos, 1 admin).
 
 Comando (suite aislada dentro de Docker):
@@ -58,7 +64,9 @@ corrige el código/migración sin debilitar las pruebas.
 | `Feature/PrivilegioAsignacionTest` (8) | Escalada de privilegios: no crear superadmin, no otorgar nacional, no asignar rol superior al propio ni inactivo, editar no escala, superadmin y autoridad expresa sí asignan lo permitido; todo auditado. |
 | `Feature/PrivilegioAsignacionTest` (8) | Escalada al **asignar** rol/alcance a usuarios (UsuarioController): no crear superadmin, no otorgar nacional, no rol superior ni inactivo; todo auditado. |
 | `Feature/RolPermisoEdicionTest` (6) | Escalada al **editar** roles (RolController): no agregar permisos que el actor no posee, no editar el propio rol para escalar, no volver nacional sin autoridad, privilegios especiales solo superadmin; superadmin sí edita lo autorizado; rechazos auditados. |
-| `Feature/ImportacionLotesTest` (4) | Motor de importación: deduplicación por hash, registro de errores por fila, idempotencia del reproceso, tipo sin importador marca fallido. |
+| `Feature/ImportacionLotesTest` (4) | Motor por array (lotes pequeños): deduplicación por hash, errores por fila, idempotencia, tipo sin importador marca fallido. |
+| `Feature/ImportacionArchivoTest` (7, nuevas) | Motor por archivo (escalable): payload pequeño (solo ID), procesamiento por bloques desde `Storage::fake`, reanudación sin reprocesar, idempotencia, errores por fila, deduplicación por hash de archivo, borrado del temporal solo al completar. |
+| `Feature/ImportacionMemoriaTest` (1, nueva) | 20.000 filas sintéticas con pico de memoria acotado (lectura por bloques, no proporcional al archivo). |
 | `Feature/PaginacionUsuariosTest` (2) | La lista de usuarios (>15) renderiza la paginación propia (`vendor.pagination.lkw`): nav accesible, enlace a página 2 y «Anterior»/página activa en la segunda. |
 
 ## Qué se probó (checklist del alcance)

@@ -4,35 +4,42 @@ La Fase 0 **prepara** un motor de importación extensible para grandes volúmene
 Los importadores concretos llegarán con cada módulo y con el archivo definitivo
 de LKW; aquí queda el mecanismo, probado y listo.
 
-## Piezas
+## Dos caminos: por archivo (escalable) y por array (lotes pequeños)
+
+Hay **dos** jobs. Para grandes volúmenes se usa el de **archivo**.
 
 | Pieza | Ubicación | Rol |
 |---|---|---|
-| `lotes_importacion` | migración | Un lote por archivo/bloque; `hash_contenido` único. |
+| `lotes_importacion` | migración | Un lote; `hash_contenido` único; guarda `disco`, `ruta` y `ultima_fila` (cursor). |
 | `errores_importacion` | migración | Un registro por fila con error. |
-| `LoteImportacion` | `app/Models` | Registra lotes de forma idempotente (`iniciar`). |
+| `LoteImportacion` | `app/Models` | `desdeArchivo()` (escalable) e `iniciar()` (array). |
 | `ErrorImportacion` | `app/Models` | Errores por fila (con la fila cruda). |
-| `ImportadorLote` | `app/Support/Importacion` | Contrato: `reglas()` y `persistir()`. |
-| `ProcesarLoteImportacion` | `app/Jobs` | Procesa el lote en segundo plano (cola). |
-| `config/importacion.php` | config | Mapa `tipo → importador` y tamaño de lote. |
+| `ImportadorLote` | `app/Support/Importacion` | Contrato: `reglas()` y `persistir()` (idempotente). |
+| **`ProcesarArchivoImportacion`** | `app/Jobs` | **Recomendado.** Payload pequeño (solo el ID); lee el archivo desde `Storage` por bloques. |
+| `ProcesarLoteImportacion` | `app/Jobs` | Camino simple para lotes pequeños ya en memoria (array de filas). |
+| `config/importacion.php` | config | `tipo → importador`, `tamano_lote`, `disco`. |
 
-## Cómo funciona
+## Cómo funciona (por archivo — escalable)
 
-1. **Registrar el lote:** `LoteImportacion::iniciar($tipo, $contenido, $meta)`
-   calcula el SHA-256 del contenido. Si ese hash ya existe, devuelve el lote
-   previo marcado como **duplicado** y no se reprocesa (evita duplicar cuando un
-   lote se repite).
-2. **Trocear y despachar:** las filas se dividen en bloques
-   (`config('importacion.tamano_lote')`, por defecto 500) y se despacha
-   `ProcesarLoteImportacion` a la cola. Así **no se carga todo en memoria**.
-3. **Procesar fila por fila:** cada fila se valida con las `reglas()` del
-   importador del `tipo`. Las válidas se persisten; las inválidas generan un
-   registro en `errores_importacion` (fila, columna, mensaje y datos crudos) sin
-   detener el resto.
-4. **Cerrar el lote:** se actualizan los conteos y el estado
-   (`completado` o `completado_con_errores`). Reprocesar un lote ya terminado no
-   hace nada (idempotente). Un `tipo` sin importador registrado marca el lote
-   como `fallido` con claridad.
+1. **Guardar el archivo** en un disco de `Storage` (privado en dev, S3 en prod):
+   `Storage::disk(config('importacion.disco'))->put(...)`.
+2. **Registrar el lote:** `LoteImportacion::desdeArchivo($tipo, $disco, $ruta, $meta)`.
+   El SHA-256 se calcula **leyendo el archivo por bloques de 1 MB** (no se carga
+   entero). Si ese hash ya existe → lote **duplicado**, no se reprocesa.
+3. **Despachar** `ProcesarArchivoImportacion::dispatch($lote->id)`. El payload en
+   la tabla `jobs` es diminuto (un entero), no miles de filas.
+4. **Procesar por bloques:** el job abre el archivo con `readStream` y lee
+   **fila a fila** (`fgetcsv`); la memoria se mantiene acotada sin importar el
+   tamaño. Cada `bloque_tamano` filas persiste el progreso (`ultima_fila`).
+5. **Reanudar sin duplicar:** si el job falla, el reintento **salta** las filas
+   `≤ ultima_fila`. Con un `persistir()` idempotente (updateOrCreate por clave de
+   negocio) no hay duplicados aunque se reintente o continúe tras un error.
+6. **Errores por fila** en `errores_importacion` (fila, columna, mensaje, datos
+   crudos) sin detener el resto.
+7. **Cerrar:** estado `completado`/`completado_con_errores`; se **borra el
+   archivo temporal solo al terminar correctamente**. Un `tipo` sin importador o
+   un archivo ausente marcan el lote `fallido` y **conservan** el archivo para
+   diagnóstico.
 
 ## Añadir un importador (fases posteriores)
 
@@ -66,11 +73,34 @@ origen y volver a importar. Como la deduplicación es por hash del contenido,
 reenviar el mismo archivo no duplica; un archivo corregido tiene otro hash y sí
 se procesa.
 
+## Almacenamiento del archivo (S3 en producción)
+
+Los archivos se guardan con `Storage` en el disco `config('importacion.disco')`
+(por defecto `importaciones`, local **privado**). En producción se pone
+`IMPORTACION_DISCO=s3` sin tocar el código. Para usar S3 hace falta la
+dependencia oficial de Flysystem:
+
+```bash
+composer require league/flysystem-aws-s3-v3 "^3.0"
+```
+
+(No se instaló en esta iteración porque el entorno de construcción no tiene
+acceso a Packagist; queda documentada para instalarse y verificarse.) Límites,
+tipos permitidos, tamaño máximo y nombres seguros se documentan en
+`ARQUITECTURA.md`.
+
 ## Pruebas
 
-`ImportacionLotesTest` cubre: deduplicación por hash, registro de errores por
-fila, idempotencia del reproceso y el caso de `tipo` sin importador. Ver
-`PRUEBAS_FASE_0.md`.
+- `ImportacionArchivoTest` (motor por archivo): payload pequeño (solo el ID),
+  procesamiento por bloques desde `Storage::fake`, reanudación desde el cursor
+  sin reprocesar, idempotencia, registro de errores, deduplicación por hash de
+  archivo, y borrado del temporal solo al completar (se conserva si falla).
+- `ImportacionMemoriaTest`: 20.000 filas sintéticas con memoria acotada
+  (demuestra la lectura por bloques).
+- `ImportacionLotesTest` (camino por array): deduplicación, errores por fila,
+  idempotencia y `tipo` sin importador.
+
+Ver `PRUEBAS_FASE_0.md`.
 
 ## Ejecución en segundo plano (worker de colas)
 

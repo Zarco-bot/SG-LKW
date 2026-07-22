@@ -158,12 +158,23 @@ explícita evita cualquier duda cuando el contenedor arranca en `APP_ENV=local`.
 `phpunit.pgsql.xml` hereda la conexión del contenedor y **fuerza**
 `DB_DATABASE=lkw_test`, así que la suite de PostgreSQL nunca toca `sg_lkw`.
 
-La suite cubre **68 pruebas / 243 aserciones** (aislamiento por sucursal,
-escalada de privilegios al asignar y al **editar** roles, importación por lotes y
-**renderizado de la paginación** de usuarios). Resultado confirmado en **SQLite**:
-68/243, 0 fallos; **Pint**: 75 archivos sin observaciones. La corrida contra
-**PostgreSQL `lkw_test`** usa el comando de arriba. Ver
+La suite cubre **68 pruebas / 243 aserciones** confirmadas en **SQLite** (0
+fallos) y **Pint** 75 archivos sin observaciones. En esta iteración se añadieron
+pruebas de escalabilidad de importación (`ImportacionArchivoTest`,
+`ImportacionMemoriaTest`) **pendientes de ejecutar** con el comando de arriba. La
+corrida contra **PostgreSQL `lkw_test`** usa el comando de PostgreSQL. Ver
 `docs/PRUEBAS_FASE_0.md`.
+
+## Escalabilidad y producción
+
+La base está preparada para crecer sin reconstruirse: aplicación **sin estado
+local** (sesiones/caché/colas por configuración `database`→`redis`), archivos por
+`Storage` (local privado → S3), **importación por archivo** con payload pequeño y
+lectura por bloques, listados paginados con índices, y readiness `/health/ready`
+(app + base de datos). Para producción escalable hay una configuración separada
+`docker-compose.prod.yml` (imagen inmutable, réplicas de app/worker, migraciones
+como paso controlado). Ruta de crecimiento, indicadores y qué no hacer:
+`docs/ESCALABILIDAD.md`.
 
 ## Documentación (`docs/`)
 

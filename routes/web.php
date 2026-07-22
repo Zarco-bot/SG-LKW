@@ -20,10 +20,23 @@ use Illuminate\Support\Facades\Route;
 | - Autorizacion siempre en el servidor: los modulos llevan 'permiso:mod.accion'.
 | - Flujo obligatorio: login -> sucursal.activa -> home. El middleware
 |   'sucursal.activa' se aplica solo a las rutas operativas (home, admin).
-| - /health lo provee el framework (withRouting health: '/health').
+| - /health (liveness) lo provee el framework (withRouting health: '/health').
+| - /health/ready (readiness) comprueba ademas la conexion a la base de datos,
+|   para que un balanceador solo envie trafico a instancias realmente listas.
 */
 
 Route::get('/', fn () => auth()->check() ? redirect()->route('home') : redirect()->route('login'));
+
+// Readiness: aplicacion + base de datos. Publico (sin sesion), para health checks.
+Route::get('/health/ready', function () {
+    try {
+        \Illuminate\Support\Facades\DB::connection()->getPdo();
+
+        return response()->json(['estado' => 'ok', 'bd' => 'ok'], 200);
+    } catch (\Throwable $e) {
+        return response()->json(['estado' => 'degradado', 'bd' => 'sin_conexion'], 503);
+    }
+})->name('health.ready');
 
 // ==================== INVITADO (sin sesion) ====================
 Route::middleware('guest')->group(function () {

@@ -1,0 +1,76 @@
+# ============================================================
+# SG-LKW — Configuración de PRODUCCIÓN (referencia verificable).
+# NO reemplaza docker-compose.yml de desarrollo. No despliega por sí sola ni
+# contiene secretos: los secretos van en .env.production (fuera de Git).
+#
+#   Validar:   docker compose -f docker-compose.prod.yml config
+#   Migrar:    docker compose -f docker-compose.prod.yml --profile tools run --rm migrate
+#   Levantar:  docker compose -f docker-compose.prod.yml up -d
+#   Escalar:   docker compose -f docker-compose.prod.yml up -d --scale app=3 --scale worker=4
+#
+# Diferencias clave con desarrollo:
+#  - Imagen INMUTABLE (${APP_IMAGE}); sin bind mount del código.
+#  - PostgreSQL y S3 EXTERNOS/administrados (no hay servicios db/mailpit aquí).
+#  - Sin container_name en app/worker => se pueden levantar varias réplicas.
+#  - Puerto solo interno (expose): detrás de un proxy/balanceador con TLS.
+#  - APP_DEBUG=false, cookies seguras, secretos solo por variables de entorno.
+#  - Migraciones como paso CONTROLADO (servicio 'migrate' con profile 'tools'),
+#    nunca en el arranque de cada réplica.
+# ============================================================
+name: sg-lkw-prod
+
+x-imagen: &imagen ${APP_IMAGE:-sg-lkw:latest}
+
+x-comun: &comun
+  image: *imagen
+  env_file:
+    - .env.production            # creado a partir de .env.example con valores reales
+  environment:
+    APP_ENV: production
+    APP_DEBUG: "false"
+    LOG_CHANNEL: stderr          # logs a stdout/stderr para el recolector del host
+    SESSION_DRIVER: database     # sin estado local (cambiar a redis en nivel medio)
+    SESSION_SECURE_COOKIE: "true"
+  restart: unless-stopped
+
+services:
+  app:
+    <<: *comun
+    expose:
+      - "8080"                   # interno; el proxy/balanceador publica 443
+    healthcheck:
+      test: ["CMD-SHELL", "php -r \"exit(@file_get_contents('http://127.0.0.1:8080/health/ready') ? 0 : 1);\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      replicas: 2                # o: up --scale app=N
+    networks: [sglkw]
+
+  worker:
+    <<: *comun
+    command: php artisan queue:work --sleep=3 --tries=3 --max-time=3600 --backoff=10
+    healthcheck:
+      test: ["CMD-SHELL", "php artisan queue:monitor default >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    deploy:
+      replicas: 2                # o: up --scale worker=N
+    networks: [sglkw]
+
+  # Paso CONTROLADO de migraciones. No arranca con 'up' (profile tools).
+  # Ejecutar UNA vez por despliegue, antes de conmutar el tráfico:
+  #   docker compose -f docker-compose.prod.yml --profile tools run --rm migrate
+  migrate:
+    <<: *comun
+    restart: "no"
+    command: php artisan migrate --force
+    profiles: ["tools"]
+    networks: [sglkw]
+
+networks:
+  sglkw:
+    driver: bridge

@@ -33,6 +33,36 @@ grandes volúmenes; **no** inventa la estructura de los módulos futuros.
 - Borrado lógico (`SoftDeletes`) en entidades administrables (usuarios, roles,
   sucursales) para no perder historia.
 
+## Índices por consultas reales
+
+Se agregan índices solo cuando una consulta real los necesita (no especulativos):
+
+| Índice | Tabla | Consulta que lo justifica |
+|---|---|---|
+| `users_sucursal_name_idx` (`sucursal_id`, `name`) | `users` | `UsuarioController@index`: `where('sucursal_id', activa)->orderBy('name')->paginate(15)` (lista de usuarios por sucursal, ordenada y paginada). En PostgreSQL las columnas FK no se indexan solas. |
+| `auditoria`: `accion`, `resultado`, `modulo`, `sucursal_id`, `created_at` (ya existentes) | `auditoria` | `AuditoriaController@index` filtra por esas columnas y ordena por `created_at`. No se añaden índices nuevos: los actuales ya cubren esos filtros. |
+
+## Convenciones OBLIGATORIAS para los módulos futuros
+
+Reglas que todo módulo operativo (taller, proformas, almacén, caja...) debe
+cumplir cuando se construya con el archivo real de LKW:
+
+- **`sucursal_id`** en toda tabla operativa que pertenezca a una sucursal, con
+  clave foránea y su índice; el filtrado por sucursal se hace en el servidor.
+- **Índices para los filtros reales**, y **compuestos** cuando la consulta lo
+  pida (p. ej. `sucursal_id + estado` o `sucursal_id + fecha`). No inventar
+  índices sin una consulta que los use.
+- **Claves foráneas e integridad** referencial en todas las relaciones.
+- **Paginación obligatoria** en listados; nunca devolver colecciones completas.
+- **Evitar N+1**: cargar relaciones con `with(...)` (eager loading).
+- **No seleccionar columnas innecesarias** en listados grandes (`select` acotado).
+- **Procesos masivos** con `chunk`, `cursor` o `lazy` (nunca `->get()` de todo).
+- **Transacciones** en operaciones críticas de varios pasos.
+- **`SoftDeletes` solo** cuando exista una razón de negocio (no por defecto).
+- **Política de archivo/retención** para auditoría e históricos.
+- **Partición por fecha solo** cuando el volumen real lo justifique (hoy no).
+- **No guardar binarios** en PostgreSQL: fotos/PDF/documentos van a `Storage`/S3.
+
 ## Separación entre información operativa e histórica
 
 - **Operativa:** filas vivas de cada módulo (llegarán en fases posteriores).

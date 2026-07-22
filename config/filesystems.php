@@ -17,6 +17,14 @@ return [
             'visibility' => 'public',
             'throw' => false,
         ],
+        // Archivos a importar (privados). En produccion se puede apuntar la
+        // importacion a S3 con IMPORTACION_DISCO=s3 (ver config/importacion.php)
+        // sin tocar el codigo. NUNCA es publico.
+        'importaciones' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/importaciones'),
+            'throw' => false,
+        ],
         // Almacenamiento de objetos compatible con S3 (fotos de fases futuras).
         // [PENDIENTE LKW] credenciales cloud reales.
         's3' => [

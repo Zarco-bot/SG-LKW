@@ -19,4 +19,9 @@ return [
 
     // Filas por bloque al procesar en segundo plano (evita cargar todo en memoria).
     'tamano_lote' => (int) env('IMPORTACION_TAMANO_LOTE', 500),
+
+    // Disco de Storage donde se guardan los archivos a importar. En desarrollo
+    // es un disco LOCAL PRIVADO ('importaciones'); en produccion se apunta a S3
+    // con IMPORTACION_DISCO=s3, sin cambiar el codigo (usa siempre Storage::disk).
+    'disco' => env('IMPORTACION_DISCO', 'importaciones'),
 ];

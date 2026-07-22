@@ -46,9 +46,37 @@ FILESYSTEM_DISK=s3                         # credenciales cloud [PENDIENTE]
    php artisan db:seed --force        # con SEED_ADMIN_* ya definidos
    php artisan config:cache && php artisan route:cache && php artisan view:cache
    ```
-5. Verificar `https://<dominio>/health` (200).
+5. Verificar `https://<dominio>/health` (200) y `/health/ready` (200 = app + BD).
 6. Entrar con la cuenta admin, cambiar la contrasena, crear las cuentas reales.
 7. Configurar monitoreo (seccion Monitoreo).
+
+## Configuracion de produccion escalable (`docker-compose.prod.yml`)
+
+Se incluye una configuracion de produccion **separada** (no reemplaza la de
+desarrollo), pensada para crecer. Diferencias: imagen **inmutable** (`APP_IMAGE`)
+sin bind mount, PostgreSQL y S3 **externos**, **sin `container_name`** (permite
+replicas), puerto solo interno (detras de proxy/balanceador con TLS),
+`APP_DEBUG=false`, cookies seguras, `LOG_CHANNEL=stderr`, healthcheck contra
+`/health/ready` y `restart: unless-stopped`. Secretos solo por variables
+(`.env.production`, fuera de Git).
+
+```bash
+docker compose -f docker-compose.prod.yml config          # validar
+docker compose -f docker-compose.prod.yml --profile tools run --rm migrate   # migraciones (paso controlado)
+docker compose -f docker-compose.prod.yml up -d           # levantar
+docker compose -f docker-compose.prod.yml up -d --scale app=3 --scale worker=4   # escalar
+```
+
+**Las migraciones NO corren en el arranque de cada replica**: se ejecutan una
+sola vez con el servicio `migrate` (profile `tools`) antes de conmutar el trafico.
+
+### Actualizacion y reversion (con imagen inmutable)
+- **Actualizar:** construir y etiquetar la imagen (`sg-lkw:<version>`), publicar,
+  correr `migrate` (paso controlado, migraciones no destructivas), y recrear las
+  replicas con la nueva `APP_IMAGE`.
+- **Reversion:** volver `APP_IMAGE` a la etiqueta estable anterior y recrear; si
+  una migracion daño datos, restaurar el ultimo respaldo (ver
+  `BACKUP_Y_RESTAURACION.md`). Por eso: respaldo **antes** de cada despliegue.
 
 ## Comparacion de proveedores
 
