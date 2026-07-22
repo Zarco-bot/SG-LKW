@@ -28,11 +28,18 @@ documentado. Estos puntos requieren información, aprobación o presupuesto de L
       de análisis y migración está en `BASE_DE_DATOS.md` e `IMPORTACION_DATOS.md`;
       **no se inventó** la estructura definitiva.
 
+## Verificaciones locales pendientes (con Docker en tu máquina)
+- [ ] **Reverificar el worker** tras el arreglo del `bootstrap/cache` por
+      contenedor: `docker compose up -d --build`, `docker compose ps` (worker en
+      `Up`) y `docker compose logs worker` (sin `CollisionServiceProvider`).
+- [ ] Ejecutar la suite completa contra **PostgreSQL `lkw_test`**
+      (`phpunit.pgsql.xml`) — ver `PRUEBAS_FASE_0.md`.
+- [ ] **Ensayo de respaldo→restauración** en base temporal `sg_lkw_restore_test`
+      — ver `BACKUP_Y_RESTAURACION.md`.
+
 ## Verificaciones que requieren infraestructura de LKW
-- [ ] Ejecutar la suite y las migraciones contra **PostgreSQL** en staging
-      (`phpunit.pgsql.xml`, base `lkw_test`).
 - [ ] Prueba de carga de **200 usuarios** en staging (`scripts/k6/carga.js`).
-- [ ] **Ensayo de restauración** de respaldo en staging (`scripts/restaurar_db.sh`).
+- [ ] Ensayo de restauración en **staging** con datos representativos.
 - [ ] Pipeline de CI completo (Pint, `composer audit`, migraciones PostgreSQL)
       en el repositorio remoto de LKW.
 

@@ -147,16 +147,22 @@ docker compose exec \
 # Estilo de código y auditoría de dependencias
 docker compose exec app vendor/bin/pint --test
 docker compose exec app composer audit
+
+# Suite contra PostgreSQL real (base EXCLUSIVA lkw_test; nunca sg_lkw)
+docker compose exec db createdb -U lkw lkw_test           # una vez (ignora si ya existe)
+docker compose exec -e APP_ENV=testing app vendor/bin/phpunit -c phpunit.pgsql.xml
 ```
 
 `phpunit.xml` ya fija esas variables con `force="true"`; pasarlas de forma
 explícita evita cualquier duda cuando el contenedor arranca en `APP_ENV=local`.
+`phpunit.pgsql.xml` hereda la conexión del contenedor y **fuerza**
+`DB_DATABASE=lkw_test`, así que la suite de PostgreSQL nunca toca `sg_lkw`.
 
-La suite cubre **68 pruebas** (aislamiento por sucursal, escalada de privilegios
-al asignar y al **editar** roles, importación por lotes y **renderizado de la
-paginación** de usuarios). Las 66 previas se verificaron en verde; las 2 nuevas
-de paginación se añadieron junto con el arreglo de la vista y **deben ejecutarse
-con el comando aislado de arriba** para confirmarlas en tu entorno. Ver
+La suite cubre **68 pruebas / 243 aserciones** (aislamiento por sucursal,
+escalada de privilegios al asignar y al **editar** roles, importación por lotes y
+**renderizado de la paginación** de usuarios). Resultado confirmado en **SQLite**:
+68/243, 0 fallos; **Pint**: 75 archivos sin observaciones. La corrida contra
+**PostgreSQL `lkw_test`** usa el comando de arriba. Ver
 `docs/PRUEBAS_FASE_0.md`.
 
 ## Documentación (`docs/`)

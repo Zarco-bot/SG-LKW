@@ -26,6 +26,10 @@ services:
       # En desarrollo se monta el codigo; en produccion se usa la imagen tal cual.
       - .:/var/www/html
       - /var/www/html/vendor
+      # bootstrap/cache propio del contenedor (volumen anonimo). Evita que el
+      # bind mount comparta con los contenedores el packages.php generado en el
+      # host, y que un contenedor use un manifiesto de otro. Ver worker.
+      - /var/www/html/bootstrap/cache
     networks: [sglkw]
 
   db:
@@ -71,6 +75,14 @@ services:
     volumes:
       - .:/var/www/html
       - /var/www/html/vendor
+      # CLAVE del arreglo del worker: bootstrap/cache propio (volumen anonimo),
+      # inicializado desde la imagen (construida con --no-dev). Asi el worker NO
+      # lee el packages.php que la app genera en el host CON dependencias de
+      # desarrollo (nunomaduro/collision), causa del error
+      # "CollisionServiceProvider not found". Sin mover collision a produccion,
+      # sin quitar --no-dev y sin borrar cache compartida (cada contenedor tiene
+      # su propio cache, no hay carrera entre app y worker).
+      - /var/www/html/bootstrap/cache
     # unless-stopped: queue:work con --max-time=3600 termina de forma limpia tras
     # una hora; Docker lo vuelve a levantar salvo que lo detengas expresamente.
     restart: unless-stopped

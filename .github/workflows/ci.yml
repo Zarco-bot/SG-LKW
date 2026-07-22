@@ -65,7 +65,14 @@ jobs:
         run: php artisan test
 
       # Validacion de la misma suite contra PostgreSQL (lkw_test), motor real.
+      # phpunit.pgsql.xml hereda la conexion del entorno; aqui se apunta al
+      # servicio postgres del job (127.0.0.1). DB_DATABASE=lkw_test va forzado.
       - name: Pruebas (PostgreSQL lkw_test)
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_USERNAME: lkw
+          DB_PASSWORD: lkw
         run: vendor/bin/phpunit -c phpunit.pgsql.xml
 
   # Construccion de la imagen de produccion: valida que el Dockerfile compile

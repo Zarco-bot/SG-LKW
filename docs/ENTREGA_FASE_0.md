@@ -17,10 +17,10 @@ contabilidad, RRHH, estadísticas, IA); aparecen solo como accesos deshabilitado
 | 1 | Proyecto en `C:\Users\Zzzar\Documents\SG-LKW` | ✅ |
 | 2 | No depende del proyecto anterior | ✅ (copia limpia, Git/Docker propios) |
 | 3 | Se levanta desde cero siguiendo el README | ✅ (documentado y probado local) |
-| 4 | Docker Compose sin errores | ⏳ a ejecutar por el usuario (config validada) |
-| 5 | Laravel conecta con PostgreSQL | ⏳ a ejecutar por el usuario (config lista) |
+| 4 | Docker Compose sin errores | ✅ `app`, `db`, `mailpit` levantados · worker corregido (pendiente reverificar) |
+| 5 | Laravel conecta con PostgreSQL | ✅ 12 migraciones aplicadas en PostgreSQL local |
 | 6 | Migraciones y seeders en base vacía | ✅ `migrate:fresh --seed` limpio |
-| 7 | Login funciona | ✅ (cubierto por pruebas) |
+| 7 | Login funciona | ✅ cubierto por pruebas + comprobado manualmente |
 | 8 | Selección de sucursal obligatoria tras login | ✅ |
 | 9 | LPZ, CBB, SCZ configuradas | ✅ |
 | 10 | Usuarios ven solo sucursales autorizadas | ✅ |
@@ -28,7 +28,7 @@ contabilidad, RRHH, estadísticas, IA); aparecen solo como accesos deshabilitado
 | 12 | Pruebas de aislamiento entre sucursales | ✅ |
 | 13 | Administración de usuarios/roles/permisos | ✅ |
 | 14 | Errores 403 sin bucles | ✅ (destino según estado) |
-| 15 | Pruebas automatizadas pasan | ✅ 66/66 |
+| 15 | Pruebas automatizadas pasan | ✅ 68/68 en SQLite (243 aserciones) · PG pendiente |
 | 16 | Documentación completa | ✅ (esta carpeta `docs/`) |
 | 17 | Proyecto anterior intacto | ✅ (no se tocó `lkw-app-v2`) |
 
@@ -47,15 +47,25 @@ los comandos exactos están en el README y en `PRUEBAS_FASE_0.md`.
   importación por lotes + worker de colas, Docker (app/PostgreSQL/Mailpit/worker),
   contraseña local consistente.
 
-**Verificado localmente** (ejecutado por mí, con resultado real)
-: `php artisan test` → **66/66, 236 aserciones**; `migrate:fresh --seed` limpio
-  en base vacía (SQLite); `vendor/bin/pint --test` sin observaciones;
-  `docker compose` validado estructuralmente (YAML + coherencia de contraseña).
+**Verificado localmente** (ejecutado en el entorno del usuario, con resultado real)
+: **SQLite:** `php artisan test` → **68 pruebas, 243 aserciones, 0 fallos**.
+  **Pint:** `vendor/bin/pint --test` → **75 archivos, sin observaciones**.
+  **Docker/PostgreSQL:** `app`, `db` y `mailpit` levantados; la app abre en
+  `http://localhost:8080`; las **12 migraciones** aplicadas en la base local
+  PostgreSQL; **login comprobado manualmente**.
 
-**Implementado, pendiente de ejecutar** (necesita Docker/PostgreSQL en tu máquina)
-: `docker compose up/ps`, conexión real Laravel→PostgreSQL, worker `queue:work`
-  corriendo, y la suite contra PostgreSQL (`phpunit.pgsql.xml`, base `lkw_test`).
-  Comandos exactos en el README y `PRUEBAS_FASE_0.md`.
+**Corregido, pendiente de verificar** (arreglado en esta iteración, falta reejecutar)
+: **Worker de colas** — causa raíz del error `CollisionServiceProvider not found`
+  resuelta separando `bootstrap/cache` por contenedor (volumen anónimo). Debe
+  confirmarse con `docker compose up -d --build`, `docker compose ps` (worker en
+  `Up`) y `docker compose logs worker` (sin el error). **Aún no se declara
+  funcionando** hasta esa verificación.
+
+**Implementado, pendiente de ejecutar** (necesita PostgreSQL/tarea en cola)
+: Suite completa contra **PostgreSQL `lkw_test`** (`phpunit.pgsql.xml`, ahora con
+  conexión heredada del contenedor); procesamiento real de una tarea en la cola;
+  **ensayo de respaldo→restauración** en base temporal (`sg_lkw_restore_test`).
+  Comandos exactos en el README, `PRUEBAS_FASE_0.md` y `BACKUP_Y_RESTAURACION.md`.
 
 **Pendiente de LKW** (información, aprobación o presupuesto)
 : Servidor de producción, dominio y HTTPS, acceso real desde las tres ciudades,
@@ -64,15 +74,17 @@ los comandos exactos están en el README y en `PRUEBAS_FASE_0.md`.
   monitoreo, RPO/RTO. Ver `DECISIONES_PENDIENTES_LKW.md`.
 
 **Pendiente para cerrar la Fase 0**
-: Ejecutar la verificación en Docker/PostgreSQL, correr la suite en PostgreSQL,
-  aprobar la matriz de roles, UAT con las 3 sucursales y aceptación formal del
-  cliente.
+: Verificar el worker tras el arreglo, correr la suite en PostgreSQL, ensayo real
+  de restauración, aprobar la matriz de roles, UAT con las 3 sucursales y
+  aceptación formal del cliente.
 
 ## Resultado de pruebas
 
-`php artisan test` → **66 pruebas, 236 aserciones, 0 fallos** (SQLite en
-memoria). `migrate:fresh --seed` limpio (12 migraciones + 4 seeders).
-`vendor/bin/pint --test` sin observaciones.
+- **SQLite** (`php artisan test`): **68 pruebas, 243 aserciones, 0 fallos**.
+- **Pint** (`vendor/bin/pint --test`): **75 archivos**, sin observaciones.
+- **PostgreSQL** (`phpunit.pgsql.xml`, base `lkw_test`): pendiente de ejecutar
+  con el comando documentado (no se declara resultado sin haberlo corrido).
+- `migrate:fresh --seed` sobre base vacía: 12 migraciones + 4 seeders.
 
 ## Cómo levantarlo (resumen)
 
@@ -83,7 +95,7 @@ docker compose exec app composer install
 docker compose exec app php artisan key:generate
 docker compose exec app php artisan optimize:clear
 docker compose exec app php artisan migrate --seed
-docker compose ps            # app, db, mailpit y worker en estado "running"
+docker compose ps            # app, db, mailpit deben quedar "Up"; verifica tambien el worker
 # App en http://localhost:8080 · Mailpit en http://localhost:8025
 ```
 

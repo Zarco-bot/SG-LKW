@@ -1,6 +1,5 @@
 <?php
 
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -17,8 +16,8 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function () {
     Route::get('/ping', fn () => response()->json([
         'servicio' => 'Sistema de Gestion LKW',
-        'version'  => 'v1',
-        'fase'     => 0,
-        'hora'     => now()->toIso8601String(),
+        'version' => 'v1',
+        'fase' => 0,
+        'hora' => now()->toIso8601String(),
     ]));
 });

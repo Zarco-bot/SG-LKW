@@ -15,27 +15,34 @@ vendor/bin/phpunit
 
 ## Resultado real
 
+### SQLite en memoria (suite rápida) — confirmado
 - Entorno: PHP 8.3, Laravel 11, SQLite en memoria.
-- **66 pruebas, 236 aserciones, 0 fallos** — verificado en verde.
-- `migrate:fresh --seed` sobre una base vacía: 12 migraciones + 4 seeders, sin
-  errores (3 sucursales, 13 roles —12 activos + 1 inactivo—, 13 permisos, 1
-  cuenta de administración).
-- `vendor/bin/pint --test`: sin observaciones de estilo.
+- **68 pruebas, 243 aserciones, 0 fallos** (incluye las 2 de paginación).
+- `vendor/bin/pint --test`: **75 archivos**, sin observaciones de estilo.
+- `migrate:fresh --seed` sobre una base vacía: 12 migraciones + 4 seeders
+  (3 sucursales, 13 roles —12 activos + 1 inactivo—, 13 permisos, 1 admin).
 
-### Añadido: paginación (2 pruebas, pendientes de ejecutar)
-
-Tras corregir la vista de paginación faltante (`vendor.pagination.lkw`) se
-agregaron 2 pruebas (`PaginacionUsuariosTest`), llevando la suite a **68**. Se
-validaron de forma estática (Blade balanceado, clases CSS existentes,
-referencias correctas) pero **aún no se ejecutaron** en este entorno de
-construcción (sin PHP/Docker disponibles). Ejecuta la suite aislada para
-confirmarlas:
+Comando (suite aislada dentro de Docker):
 
 ```bash
 docker compose exec -e APP_ENV=testing -e DB_CONNECTION=sqlite \
   -e DB_DATABASE=:memory: -e SESSION_DRIVER=array -e CACHE_STORE=array \
   app vendor/bin/phpunit
 ```
+
+### PostgreSQL `lkw_test` (motor real) — pendiente de ejecutar
+La misma suite corre contra PostgreSQL con `phpunit.pgsql.xml`, que ahora
+**hereda** host/usuario/contraseña del contenedor y **fuerza**
+`DB_DATABASE=lkw_test` (nunca `sg_lkw`). No se declara resultado hasta correrlo:
+
+```bash
+docker compose exec db createdb -U lkw lkw_test            # una vez
+docker compose exec -e APP_ENV=testing app vendor/bin/phpunit -c phpunit.pgsql.xml
+```
+
+Las migraciones portables (columnas string en vez de enum) están diseñadas para
+funcionar igual en SQLite y PostgreSQL; si apareciera alguna diferencia real, se
+corrige el código/migración sin debilitar las pruebas.
 
 ## Cobertura por archivo
 

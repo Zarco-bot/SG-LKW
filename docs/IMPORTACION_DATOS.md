@@ -74,11 +74,21 @@ fila, idempotencia del reproceso y el caso de `tipo` sin importador. Ver
 
 ## Ejecución en segundo plano (worker de colas)
 
+> **Nota de estado:** el worker tuvo un error de arranque
+> (`CollisionServiceProvider not found`) porque el bind mount de desarrollo le
+> exponía el `bootstrap/cache/packages.php` que la app genera **con**
+> dependencias de desarrollo, mientras la imagen del worker se construye con
+> `--no-dev`. Se corrigió dándole a cada contenedor su **propio** `bootstrap/cache`
+> (volumen anónimo en `docker-compose.yml`), sin mover `collision` a producción ni
+> quitar `--no-dev`. Debe **reverificarse** con `docker compose up -d --build`,
+> `docker compose ps` (worker en `Up`) y `docker compose logs worker` (sin el
+> error) antes de darlo por funcionando.
+
 `QUEUE_CONNECTION=database`; las tablas de colas (`jobs`, `failed_jobs`,
 `job_batches`) ya existen. El `docker-compose.yml` incluye un servicio
 **`worker`** (`sg-lkw-worker`) que ejecuta `php artisan queue:work`, espera a que
-PostgreSQL esté disponible y se reinicia si falla. Se comprueba con
-`docker compose ps` (estado `running`) y `docker compose logs worker`. Sin
+PostgreSQL esté disponible y se reinicia (`unless-stopped`). Se comprueba con
+`docker compose ps` (estado `Up`) y `docker compose logs worker`. Sin
 Docker, se procesa con `php artisan queue:work`.
 
 > **Alcance actual:** existe el **motor** de importación y el **worker** que
