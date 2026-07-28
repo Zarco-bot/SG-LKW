@@ -1,0 +1,1085 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SG-LKW · Proforma</title>
+<style>
+/* ============================================================================
+   SG-LKW · VARIANTE "DOCUMENTO PRIMERO"
+   Prototipo estatico. No toca la aplicacion Laravel.
+   La explicacion de decisiones y pendientes esta en docs/prototipo-ui-notas.md,
+   no en la pantalla.
+   ============================================================================ */
+:root{
+  --az-900:#0C2B4E; --az-700:#17497E; --az-600:#1D5A99; --az-50:#EAF2FB;
+  --tinta:#16202B; --tx:#28323C; --tx-2:#5A6672; --tx-3:#8A97A3;
+  --escritorio:#D9E0E7;        /* superficie sobre la que apoya la hoja */
+  --hoja:#FFFFFF;
+  --linea:#2A3644;             /* trama del formulario */
+  --linea-suave:#C3CCD6;
+  --cab-tabla:#CFE0F0;         /* cabecera azul claro, como el formulario impreso */
+  --celda-eti:#F1F4F7;         /* celda de etiqueta */
+  --pie-tabla:#E8EDF2;
+  --bloq:#EFF2F5;
+  --ok:#1B7048; --at:#8A5A05; --at-bg:#FBF1DF; --no:#A8291F; --no-bg:#FBEEEC;
+  --rail:56px;
+  --sans:'Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,Arial,sans-serif;
+  --doc:Arial,Helvetica,sans-serif;
+  --mono:'Cascadia Mono','Consolas',ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--escritorio);color:var(--tx);font-family:var(--sans);font-size:13.5px;line-height:1.45;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+h1,h2,h3{margin:0;font-weight:600}
+button{font:inherit;cursor:pointer}
+a{color:var(--az-600);text-decoration:none}
+:focus-visible{outline:2px solid var(--az-600);outline-offset:1px}
+
+/* ------------------------------------------------ riel de 56 px, siempre estrecho */
+.riel{position:fixed;left:0;top:0;bottom:0;width:var(--rail);background:var(--az-900);z-index:40;
+  display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:2px}
+.riel button,.riel a{width:40px;height:40px;display:grid;place-items:center;border:0;border-radius:5px;
+  background:transparent;color:#9FB6CC}
+.riel a.on{background:rgba(255,255,255,.12);color:#fff}
+.riel button:hover,.riel a:hover{background:rgba(255,255,255,.09);color:#fff}
+.riel svg{width:19px;height:19px}
+.riel .sep{flex:1}
+.riel .yo{width:28px;height:28px;border-radius:50%;background:#1B4470;color:#CFE0F0;display:grid;place-items:center;
+  font-size:11px;font-weight:700;margin-bottom:4px}
+
+/* ------------------------------------------------ menu desplegable, superpuesto */
+.velo{position:fixed;inset:0;background:rgba(12,43,78,.34);z-index:50;display:none}
+.velo.abierto{display:block}
+.menu{position:fixed;left:0;top:0;bottom:0;width:224px;background:var(--az-900);color:#C7D6E4;z-index:51;
+  transform:translateX(-100%);transition:transform .16s ease;display:flex;flex-direction:column}
+.menu.abierto{transform:none;box-shadow:2px 0 18px rgba(12,43,78,.4)}
+.menu-cab{display:flex;align-items:center;gap:9px;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.1)}
+.menu-cab .cubo{width:26px;height:26px;display:grid;place-items:center;border:1.5px solid #6E9BC7;color:#fff;
+  font:italic 800 11px/1 var(--sans)}
+.menu-cab b{color:#fff;font-size:13.5px}
+.menu-cab small{display:block;font-size:10px;color:#8FA9C2;letter-spacing:.05em;text-transform:uppercase}
+.menu nav{padding:8px 0;flex:1;overflow:auto}
+.menu .g{padding:12px 14px 4px;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#6D89A5}
+.menu a,.menu span.off{display:flex;align-items:center;gap:10px;padding:7px 14px;color:#C4D4E3;font-size:13px}
+.menu a:hover{background:rgba(255,255,255,.07);color:#fff}
+.menu a.on{background:rgba(255,255,255,.1);color:#fff;font-weight:600}
+.menu span.off{color:#5D7690}
+.menu svg{width:16px;height:16px;flex:none;opacity:.9}
+.menu-pie{padding:10px 14px;border-top:1px solid rgba(255,255,255,.1);font-size:11.5px;color:#8FA9C2}
+
+/* ------------------------------------------------ barra superior minima */
+.marco{margin-left:var(--rail);min-height:100vh;display:flex;flex-direction:column}
+.top{height:42px;display:flex;align-items:center;gap:10px;padding:0 16px;background:#EFF2F5;
+  border-bottom:1px solid var(--linea-suave);position:sticky;top:0;z-index:30}
+.top .ruta{font-size:12.5px;color:var(--tx-2)}
+.top .ruta b{font-family:var(--mono);color:var(--tinta);font-weight:600}
+.top .der{margin-left:auto;display:flex;align-items:center;gap:7px}
+.tb{height:27px;padding:0 10px;border:1px solid var(--linea-suave);border-radius:4px;background:#fff;
+  color:var(--tx-2);font-size:12.5px;display:inline-flex;align-items:center;gap:6px}
+.tb:hover{border-color:#9FB0C0;color:var(--tinta)}
+.tb[aria-pressed="true"]{background:var(--az-50);border-color:#B8D2EA;color:var(--az-700)}
+select.tb{padding:0 6px;height:27px}
+.est{display:inline-flex;align-items:center;gap:5px;height:19px;padding:0 8px;border-radius:3px;font-size:10.5px;
+  font-weight:700;letter-spacing:.05em;text-transform:uppercase;border:1px solid}
+.est-at{color:var(--at);background:var(--at-bg);border-color:#E4C894}
+.est-ok{color:var(--ok);background:#E4F0E9;border-color:#AECFBE}
+.est-nt{color:var(--tx-2);background:#E7ECF1;border-color:#CFD8E0}
+.est-no{color:var(--no);background:var(--no-bg);border-color:#E9C3BD}
+
+.pant{display:none;padding:14px 16px 30px}
+.pant.viva{display:block}
+#pantalla-proforma.viva{padding:12px 16px 62px}
+
+/* ============================================================================
+   LA HOJA
+   ============================================================================ */
+.hoja{max-width:1240px;margin:0 auto;background:var(--hoja);border:1px solid #A9B6C3;
+  box-shadow:0 1px 3px rgba(22,32,43,.1);padding:18px 22px 24px;font-family:var(--doc);
+  font-size:12.5px;color:var(--tinta)}
+
+/* Encabezado del documento */
+.h-top{display:grid;grid-template-columns:236px 1fr 330px;gap:16px;align-items:start;margin-bottom:12px}
+.h-logo{border:1px dashed #A9B6C3;background:#F7F9FB;min-height:84px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;color:var(--tx-2);text-align:center;padding:8px}
+.h-logo b{font-size:12px;color:var(--tx);display:block}
+.h-logo small{font-size:10px;color:var(--tx-3);display:block;margin-top:2px}
+.h-tit{text-align:center;padding-top:12px}
+.h-tit h1{font:400 25px/1.15 var(--doc);color:#2F5C8F;text-decoration:underline;letter-spacing:.01em}
+.h-tit p{margin:5px 0 0;font-size:12px;color:var(--tx-2)}
+.h-meta{display:grid;grid-template-columns:50px 1fr 54px 1fr;border:1px solid var(--linea);font-size:12px}
+.h-meta>*{padding:4px 6px;border-right:1px solid var(--linea);display:flex;align-items:center;min-height:25px}
+.h-meta>*:nth-child(4n){border-right:0}
+.h-meta>*:nth-child(n+5){border-top:1px solid var(--linea)}
+.h-meta .e{background:var(--celda-eti);font-weight:700;justify-content:center}
+.h-meta .v{font-weight:700;justify-content:center}
+
+/* Rejillas de datos, con la trama del formulario */
+.rej{border:1px solid var(--linea);margin-bottom:11px}
+.rej-tit{background:var(--cab-tabla);border-bottom:1px solid var(--linea);padding:3px 7px;font-size:11.5px;
+  font-weight:800;letter-spacing:.03em;color:#0F3A66;text-transform:uppercase}
+.g-cliente{display:grid;grid-template-columns:118px 1fr 74px 218px}
+.g-camion{display:grid;grid-template-columns:112px 1fr 68px 1fr}
+.g-impl{display:grid;grid-template-columns:106px 1fr}
+.g-cliente>*,.g-camion>*,.g-impl>*{border-right:1px solid var(--linea);border-bottom:1px solid var(--linea);
+  min-height:26px;display:flex;align-items:center}
+.g-cliente>*:nth-child(4n),.g-camion>*:nth-child(4n),.g-impl>*:nth-child(2n){border-right:0}
+.g-cliente>*:nth-last-child(-n+4),.g-camion>*:nth-last-child(-n+4),.g-impl>*:nth-last-child(-n+2){border-bottom:0}
+.rej label{background:var(--celda-eti);padding:0 7px;font-size:12px;color:var(--tx)}
+.dosrej{display:grid;grid-template-columns:1.06fr .94fr;gap:12px}
+
+/* Campo escribible: sin caja propia, la trama del formulario ya lo delimita */
+.c{width:100%;height:26px;border:0;background:transparent;font:inherit;color:var(--tinta);
+  padding:0 7px;font-weight:600}
+.c:hover{background:var(--az-50)}
+.c:focus{outline:none;background:#fff;box-shadow:inset 0 0 0 2px var(--az-600)}
+.c.n{text-align:right;font-variant-numeric:tabular-nums}
+.c::placeholder{color:var(--tx-3);font-weight:400;font-style:italic}
+.c.mal{background:#FFF6F5;box-shadow:inset 0 0 0 2px var(--no)}
+.aviso-campo{display:block;padding:1px 7px 3px;font-size:11px;color:var(--no);background:var(--no-bg)}
+
+/* ------------------------------------------------ tablas del documento */
+.bloque-tabla{margin-top:13px}
+.rej,.bloque-tabla,.cierre,.dosrej{scroll-margin-top:58px}
+.t tbody tr{scroll-margin-top:70px;scroll-margin-bottom:70px}
+.franja{display:flex;align-items:center;gap:8px;background:var(--cab-tabla);border:1px solid var(--linea);
+  border-bottom:0;padding:4px 8px}
+.franja h2{font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#0F3A66}
+.franja .aparte{margin-left:auto;font-size:11px;color:#3D5E80;font-weight:700}
+.tsc{overflow-x:auto}
+.t{width:100%;border-collapse:collapse;font-size:12px;table-layout:auto}
+.t th,.t td{border:1px solid var(--linea);padding:0;height:26px;vertical-align:middle}
+.t thead th{background:#E2ECF6;padding:4px 6px;font-size:10.5px;font-weight:800;letter-spacing:.03em;
+  text-align:center;color:#0F3A66;text-transform:uppercase;white-space:nowrap}
+.t tfoot td{background:var(--pie-tabla);font-weight:800;color:#0B3E77;text-align:right;padding:5px 8px}
+.t .nn{width:30px;text-align:center;color:var(--tx-3);font-size:11px}
+.t td.dcel{text-align:center;padding:2px 0}
+.t .val{padding:0 7px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;background:#F7F9FB;
+  white-space:nowrap}
+.t .txt{padding:0 7px}
+.w-cant{width:70px}.w-pu{width:96px}.w-tot{width:104px}.w-cod{width:92px}.w-dec{width:96px}.w-x{width:28px}
+.w-org{width:88px}
+.t tr.previo td{background:var(--bloq);color:var(--tx-2)}
+.t tr.previo .val{background:#E7EBEF}
+.t tr.no td{background:var(--no-bg)}
+.t tr.no .c,.t tr.no .val{text-decoration:line-through;color:#8A7370}
+.t tr.pendiente td{background:#FEFAF2}
+.t tr.pendiente .nn{box-shadow:inset 3px 0 0 #D9A441}
+.quitar{width:20px;height:20px;border:0;background:transparent;color:#B3BEC8;border-radius:3px;line-height:1;
+  font-size:15px;display:block;margin:0 auto}
+.t tr:hover .quitar{color:var(--tx-2)}
+.quitar:hover{background:var(--no-bg);color:var(--no)}
+.mas{display:inline-flex;align-items:center;gap:5px;margin:5px 0 0;padding:3px 8px;border:1px dashed var(--linea-suave);
+  border-radius:4px;background:#fff;color:var(--az-700);font-size:11.5px;font-weight:700}
+.mas:hover{border-color:var(--az-600);background:var(--az-50)}
+
+/* decision, compacta */
+.dec{display:inline-flex;border:1px solid #A9B6C3;border-radius:3px;overflow:hidden;margin:0 6px}
+.dec button{height:20px;width:28px;border:0;background:#fff;color:var(--tx-2);font-size:11px;font-weight:700}
+.dec button+button{border-left:1px solid #C3CCD6}
+.dec button:hover{background:#EFF2F5}
+.dec .s[aria-pressed="true"]{background:var(--ok);color:#fff}
+.dec .n[aria-pressed="true"]{background:var(--no);color:#fff}
+.dec-eti{display:block;text-align:center;font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+  color:var(--at);padding-bottom:2px}
+tr.si .dec-eti{color:var(--ok)}
+tr.no .dec-eti{color:var(--no)}
+
+/* datos internos */
+body:not(.interno) .int{display:none!important}
+body.previa .int{display:none!important}
+.t th.int{background:#F0E1C4;color:#6E4703}
+.t td.int{background:var(--at-bg)}
+.t td.int .c:hover{background:#F7EBD6}
+.franja.int-franja{background:var(--at-bg);color:var(--at);border-color:#D9C093}
+.franja.int-franja h2{color:var(--at)}
+
+/* condiciones y total */
+.cierre{display:grid;grid-template-columns:1fr 400px;gap:16px;margin-top:14px}
+.cond{border:1px solid var(--linea)}
+.g-cond{display:grid;grid-template-columns:132px 1fr}
+.g-cond>*{border-right:1px solid var(--linea);border-bottom:1px solid var(--linea);min-height:26px;display:flex;
+  align-items:center}
+.g-cond>*:nth-child(2n){border-right:0}
+.g-cond>*:nth-last-child(-n+2){border-bottom:0}
+.g-cond label{background:var(--celda-eti);padding:0 7px;font-size:12px}
+.g-cond textarea{width:100%;border:0;background:transparent;font:inherit;padding:5px 7px;resize:vertical;min-height:52px}
+.g-cond textarea:focus{outline:none;background:#fff;box-shadow:inset 0 0 0 2px var(--az-600)}
+.totales{border:1px solid var(--linea)}
+.tt{display:grid;grid-template-columns:1fr 118px;border-bottom:1px solid var(--linea)}
+.tt>*{padding:5px 9px}
+.tt span{color:var(--tx)}
+.tt b{text-align:right;font-variant-numeric:tabular-nums;border-left:1px solid var(--linea);font-weight:700}
+.tt.gran{background:var(--pie-tabla);border-bottom:0}
+.tt.gran span{font-weight:800;font-size:13px}
+.tt.gran b{font-size:18px;font-weight:800;color:#0B3E77}
+.tt.leve span,.tt.leve b{color:var(--tx-2);font-weight:400}
+.firmas{display:grid;grid-template-columns:1fr 1fr;gap:70px;margin-top:44px;padding:0 30px 6px}
+.firmas div{border-top:1px solid var(--linea);padding-top:4px;text-align:center;font-size:11px;color:var(--tx-2)}
+.pie-hoja{text-align:center;margin-top:12px;font-size:11px;color:var(--tx-3)}
+
+/* aviso de validacion: solo aparece tras intentar guardar */
+.aviso{display:none;align-items:center;gap:9px;background:var(--no-bg);border:1px solid #E9C3BD;color:var(--no);
+  padding:7px 11px;margin-bottom:11px;font-family:var(--sans);font-size:12.5px}
+.aviso.visible{display:flex}
+.aviso button{margin-left:auto;border:1px solid #E9C3BD;background:#fff;color:var(--no);border-radius:4px;
+  height:25px;padding:0 9px;font-size:12px;font-weight:600}
+
+/* ------------------------------------------------ barra inferior de una linea */
+.barra{position:fixed;left:var(--rail);right:0;bottom:0;height:46px;background:#fff;
+  border-top:1px solid #A9B6C3;display:flex;align-items:center;gap:14px;padding:0 16px;z-index:35;
+  font-family:var(--sans)}
+.barra .tot{font-size:12.5px;color:var(--tx-2);white-space:nowrap}
+.barra .tot b{font-size:17px;color:var(--tinta);font-weight:700;margin-left:6px;font-variant-numeric:tabular-nums}
+.barra .sep{width:1px;height:22px;background:var(--linea-suave)}
+.barra .pend{font-size:12.5px;color:var(--at);font-weight:600;white-space:nowrap}
+.barra .pend.ok{color:var(--ok)}
+.barra .pend button{border:0;background:none;color:inherit;text-decoration:underline;font-weight:700;padding:0 0 0 4px}
+.barra .acc{margin-left:auto;display:flex;gap:8px}
+.bt{height:30px;padding:0 13px;border-radius:4px;border:1px solid #A9B6C3;background:#fff;color:var(--tx);
+  font-size:12.5px;font-weight:600}
+.bt:hover{background:#EFF2F5}
+.bt.pri{background:var(--az-600);border-color:var(--az-600);color:#fff}
+.bt.pri:hover{background:var(--az-700)}
+.bt[disabled]{opacity:.45;cursor:not-allowed}
+
+/* ------------------------------------------------ vista previa: la misma hoja, sin editar */
+.previa-barra{display:none;position:sticky;top:42px;z-index:25;align-items:center;gap:10px;
+  background:#123A66;color:#DCE9F5;padding:7px 14px;font-size:12.5px}
+body.previa .previa-barra{display:flex}
+body.previa .barra{display:none}
+body.previa .c{pointer-events:none;background:transparent!important;box-shadow:none!important}
+body.previa .c::placeholder{color:transparent}
+body.previa .dec,body.previa .quitar,body.previa .mas,body.previa .aviso{display:none!important}
+body.previa .dec-eti{padding:3px 0}
+body.previa .t tr.pendiente td{background:#fff}
+body.previa .t tr.pendiente .nn{box-shadow:none}
+body.previa .g-cond textarea{background:transparent}
+.previa-barra button{border:1px solid #3D6FA0;background:#17497E;color:#EAF2FB;border-radius:4px;height:26px;
+  padding:0 11px;font-size:12px;font-weight:600}
+.previa-barra .der{margin-left:auto;display:flex;gap:7px}
+
+/* ------------------------------------------------ pantallas secundarias */
+.enc{display:flex;align-items:flex-start;gap:12px;margin-bottom:12px;flex-wrap:wrap;max-width:1240px;margin-left:auto;margin-right:auto}
+.enc h1{font-size:19px}
+.enc p{margin:2px 0 0;font-size:12.5px;color:var(--tx-2)}
+.enc .acc{margin-left:auto;display:flex;gap:8px}
+.caja{max-width:1240px;margin:0 auto 12px;background:#fff;border:1px solid #A9B6C3}
+.caja-cab{background:#EFF2F5;border-bottom:1px solid var(--linea-suave);padding:8px 12px;font-weight:600;font-size:13px;
+  display:flex;align-items:center;gap:9px}
+.tl{width:100%;border-collapse:collapse;font-size:13px}
+.tl th{background:#F5F7F9;text-align:left;padding:7px 11px;font-size:10.5px;font-weight:700;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--tx-2);border-bottom:1px solid var(--linea-suave);white-space:nowrap}
+.tl td{padding:8px 11px;border-bottom:1px solid #E4E9EE}
+.tl tr:last-child td{border-bottom:0}
+.tl tbody tr:hover{background:#F7F9FB}
+.tl .n{text-align:right;font-variant-numeric:tabular-nums}
+.tl .ref{font-family:var(--mono);font-size:12.5px;font-weight:600;color:var(--az-700)}
+.tl tr.gris td{background:var(--bloq);color:var(--tx-2)}
+.tl tr.amb td{background:#FEFAF2}
+.fila-datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:11px 16px;padding:12px}
+.fila-datos dt{font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--tx-2)}
+.fila-datos dd{margin:1px 0 0}
+
+@media (max-width:1240px){
+  .h-top{grid-template-columns:200px 1fr 300px;gap:12px}
+  .cierre{grid-template-columns:1fr 340px}
+}
+@media (max-width:1040px){
+  .h-top{grid-template-columns:1fr}
+  .dosrej,.cierre{grid-template-columns:1fr}
+}
+@media print{
+  .riel,.top,.barra,.menu,.velo,.previa-barra,.dec,.quitar,.mas,.aviso{display:none!important}
+  .marco{margin-left:0}
+  .int{display:none!important}
+  .hoja{border:0;box-shadow:none;max-width:none;padding:0}
+  .pant{padding:0}
+  body{background:#fff}
+}
+</style>
+</head>
+<body>
+
+<!-- ============================================================ RIEL 56 px -->
+<div class="riel">
+  <button id="abrir-menu" aria-label="Abrir menú" title="Menú">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+  <a data-ir="inicio" title="Mi trabajo de hoy" aria-label="Mi trabajo de hoy">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 10l9-7 9 7v10a1 1 0 01-1 1h-5v-7H9v7H4a1 1 0 01-1-1z"/></svg>
+  </a>
+  <a data-ir="listado" class="on" title="Proformas" aria-label="Proformas">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h11l5 5v11H4z"/><path d="M8 12h8M8 16h5"/></svg>
+  </a>
+  <a data-ir="os" title="Órdenes de servicio" aria-label="Órdenes de servicio">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 7h11v9H2zM13 10h4l3 3v3h-7z"/><circle cx="6" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg>
+  </a>
+  <div class="sep"></div>
+  <div class="yo" title="Mauricio Rojas · Jefe de taller">MR</div>
+</div>
+
+<!-- ============================================================ MENU SUPERPUESTO -->
+<div class="velo" id="velo"></div>
+<aside class="menu" id="menu" aria-label="Menú principal">
+  <div class="menu-cab">
+    <div class="cubo">LK</div>
+    <div><b>LKW Bolivia</b><small>Santa Cruz</small></div>
+  </div>
+  <nav>
+    <a data-ir="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 10l9-7 9 7v10a1 1 0 01-1 1h-5v-7H9v7H4a1 1 0 01-1-1z"/></svg> Mi trabajo de hoy</a>
+    <div class="g">Servicio</div>
+    <a data-ir="listado" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h11l5 5v11H4z"/><path d="M8 12h8M8 16h5"/></svg> Proformas</a>
+    <a data-ir="os"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 7h11v9H2zM13 10h4l3 3v3h-7z"/><circle cx="6" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg> Órdenes de servicio</a>
+    <div class="g">Administración</div>
+    <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0112 0M16 11a3 3 0 100-6M18 20a6 6 0 00-3-5.2"/></svg> Usuarios</a>
+    <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/></svg> Roles y permisos</a>
+    <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 21V6l8-3 8 3v15M9 21v-5h6v5"/></svg> Sucursales</a>
+    <a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h16M4 12h16M4 18h10"/></svg> Auditoría</a>
+    <div class="g">Próximas fases</div>
+    <span class="off">Almacén</span><span class="off">Caja</span><span class="off">Reportes</span>
+  </nav>
+  <div class="menu-pie">Mauricio Rojas · Jefe de taller</div>
+</aside>
+
+<div class="marco">
+
+  <!-- ========================================================== BARRA SUPERIOR -->
+  <header class="top">
+    <div class="ruta" id="ruta">Proformas / <b>PF-2026-000148</b></div>
+    <span class="est est-at" id="estado-doc">En revisión</span>
+    <div class="der" id="acciones-doc">
+      <select class="tb" id="ir-seccion" aria-label="Ir a una sección de la proforma">
+        <option value="">Ir a sección…</option>
+        <option value="s-cliente">Cliente</option>
+        <option value="s-camion">Camión e implemento</option>
+        <option value="s-previo">Aprobado anteriormente</option>
+        <option value="s-mo">Mano de obra</option>
+        <option value="s-ter">Servicios externos</option>
+        <option value="s-ins">Insumos y lavado</option>
+        <option value="s-lub">Lubricantes</option>
+        <option value="s-rep">Repuestos</option>
+        <option value="s-cierre">Condiciones y total</option>
+      </select>
+      <button class="tb" id="tg-interno" aria-pressed="false">Datos internos</button>
+      <button class="tb" id="btn-previa">Vista previa</button>
+    </div>
+  </header>
+
+  <!-- ========================================================== PROFORMA -->
+  <section class="pant viva" id="pantalla-proforma">
+
+    <div class="previa-barra">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.6"/></svg>
+      Así lo verá el cliente. Sin datos internos.
+      <div class="der">
+        <button id="btn-imprimir">Imprimir</button>
+        <button id="btn-volver-editar">Volver a editar</button>
+      </div>
+    </div>
+
+    <div class="hoja" id="hoja">
+
+      <div class="aviso" id="aviso" role="alert">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></svg>
+        <span id="aviso-txt"></span>
+        <button type="button" id="aviso-ir">Ir al campo</button>
+      </div>
+
+      <!-- Encabezado -->
+      <div class="h-top">
+        <div class="h-logo">
+          <b>Logotipo LKW</b>
+          <small>Espacio reservado · falta el archivo oficial</small>
+        </div>
+        <div class="h-tit">
+          <h1>PROFORMA DE SERVICIO</h1>
+          <p>Ampliación 2 · Orden de servicio OS-2026-000087</p>
+        </div>
+        <div class="h-meta">
+          <div class="e">Nº</div><div class="v">000148</div>
+          <div class="e">Fecha</div><div class="v">21/07/2026</div>
+          <div class="e">Rev.</div><div class="v">2</div>
+          <div class="e">OS</div><div class="v">000087</div>
+        </div>
+      </div>
+
+      <!-- Cliente -->
+      <div class="rej" id="s-cliente">
+        <div class="rej-tit">Datos del cliente</div>
+        <div class="g-cliente">
+          <label>Señor(es)</label><span><input class="c" value="Transportes Andina S.R.L." aria-label="Señores"></span>
+          <label>NIT</label><span><input class="c" value="1023456017" aria-label="NIT"></span>
+          <label>Dirección</label><span><input class="c" value="Av. Cristo Redentor km 9" aria-label="Dirección"></span>
+          <label>Teléfono</label><span><input class="c" value="707-12345" aria-label="Teléfono"></span>
+          <label>Contacto</label><span><input class="c" value="Ing. Carla Peñaranda" aria-label="Contacto"></span>
+          <label>Cód. cliente</label><span><input class="c" value="CL-0417" aria-label="Código de cliente"></span>
+        </div>
+      </div>
+
+      <!-- Camión e implemento -->
+      <div class="dosrej" id="s-camion">
+        <div class="rej">
+          <div class="rej-tit">Datos del camión</div>
+          <div class="g-camion">
+            <label>Marca / Serie</label><span><input class="c" value="Volvo FH 440" aria-label="Marca y serie"></span>
+            <label>Placa</label><span><input class="c" value="1234-ABC" aria-label="Placa"></span>
+            <label>Modelo / Año</label><span><input class="c" value="2015" aria-label="Modelo y año"></span>
+            <label>Km</label><span><input class="c n" value="486.320" aria-label="Kilometraje"></span>
+            <label>Chasis</label><span><input class="c" value="YV2AS02A8FB123456" aria-label="Chasis"></span>
+            <label>Color</label><span><input class="c" value="Blanco" aria-label="Color"></span>
+          </div>
+        </div>
+        <div class="rej">
+          <div class="rej-tit">Datos del implemento</div>
+          <div class="g-impl">
+            <label>Descripción</label><span><input class="c" value="Semirremolque plataforma" aria-label="Descripción del implemento"></span>
+            <label>Marca</label><span><input class="c" value="Sinotruk" aria-label="Marca del implemento"></span>
+            <label>Modelo / Ejes</label><span><input class="c" value="3 ejes" aria-label="Modelo y ejes"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Aprobado anteriormente -->
+      <div class="bloque-tabla" id="s-previo">
+        <div class="franja">
+          <h2>Trabajos aprobados anteriormente</h2>
+          <span class="aparte">Ya acordados · no se vuelven a cobrar</span>
+        </div>
+        <div class="tsc">
+          <table class="t">
+            <thead>
+              <tr><th class="nn">Nº</th><th>Descripción</th><th class="w-org">Origen</th><th class="w-cant">Cant.</th>
+                  <th class="w-pu">P. unit.</th><th class="w-tot">Total Bs</th></tr>
+            </thead>
+            <tbody>
+              <tr class="previo"><td class="nn">1</td><td class="txt">Mantenimiento preventivo 20.000 km</td><td class="txt" style="text-align:center">PF-000131</td><td class="val">6,0 UT</td><td class="val">145,00</td><td class="val">870,00</td></tr>
+              <tr class="previo"><td class="nn">2</td><td class="txt">Aceite motor 15W40 · balde 20 L</td><td class="txt" style="text-align:center">PF-000131</td><td class="val">1</td><td class="val">1.180,00</td><td class="val">1.180,00</td></tr>
+              <tr class="previo"><td class="nn">3</td><td class="txt">Juego de filtros (aceite, aire, combustible)</td><td class="txt" style="text-align:center">PF-000131</td><td class="val">1</td><td class="val">1.640,00</td><td class="val">1.640,00</td></tr>
+              <tr class="previo"><td class="nn">4</td><td class="txt">Ajuste de suspensión delantera</td><td class="txt" style="text-align:center">PF-000142</td><td class="val">4,0 UT</td><td class="val">145,00</td><td class="val">580,00</td></tr>
+              <tr class="previo"><td class="nn">5</td><td class="txt">Bujes de muelle delantero</td><td class="txt" style="text-align:center">PF-000142</td><td class="val">4</td><td class="val">242,50</td><td class="val">970,00</td></tr>
+            </tbody>
+            <tfoot><tr><td colspan="5">Total ya aprobado Bs</td><td class="val">5.240,00</td></tr></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- Mano de obra -->
+      <div class="bloque-tabla seccion" id="s-mo" data-nombre="Mano de obra">
+        <div class="franja"><h2>Mano de obra</h2></div>
+        <div class="tsc">
+          <table class="t">
+            <thead>
+              <tr><th class="nn">Nº</th><th>Descripción del trabajo</th><th class="w-cant">UT</th><th class="w-pu">C/UT</th>
+                  <th class="w-dec">Decisión</th><th class="w-tot">Total Bs</th><th class="w-x"></th></tr>
+            </thead>
+            <tbody>
+              <tr class="si">
+                <td class="nn">1</td>
+                <td><input class="c" data-f="desc" value="Cambio de retén de rueda trasera lado izquierdo" aria-label="Descripción del trabajo"></td>
+                <td><input class="c n" data-f="cant" value="3,5" aria-label="UT"></td>
+                <td><input class="c n" data-f="pu" value="145,00" aria-label="C/UT"></td>
+                <td class="w-dec dcel"><span class="dec-eti">Aceptado</span><span class="dec"><button type="button" class="s" data-d="si" aria-pressed="true" aria-label="Aceptar este trabajo">Sí</button><button type="button" class="n" data-d="no" aria-pressed="false" aria-label="Rechazar este trabajo">No</button></span></td>
+                <td class="val tot">0,00</td>
+                <td class="w-x"><button class="quitar" type="button" aria-label="Quitar fila">&times;</button></td>
+              </tr>
+              <tr class="si">
+                <td class="nn">2</td>
+                <td><input class="c" data-f="desc" value="Diagnóstico del sistema de frenos" aria-label="Descripción del trabajo"></td>
+                <td><input class="c n" data-f="cant" value="1,0" aria-label="UT"></td>
+                <td><input class="c n" data-f="pu" value="145,00" aria-label="C/UT"></td>
+                <td class="w-dec dcel"><span class="dec-eti">Aceptado</span><span class="dec"><button type="button" class="s" data-d="si" aria-pressed="true" aria-label="Aceptar este trabajo">Sí</button><button type="button" class="n" data-d="no" aria-pressed="false" aria-label="Rechazar este trabajo">No</button></span></td>
+                <td class="val tot">0,00</td>
+                <td class="w-x"><button class="quitar" type="button" aria-label="Quitar fila">&times;</button></td>
+              </tr>
+            </tbody>
+            <tfoot><tr><td colspan="5">Importe de mano de obra Bs</td><td class="val sub">0,00</td><td></td></tr></tfoot>
+          </table>
+        </div>
+        <button class="mas" type="button">+ Fila</button>
+      </div>
+
+      <!-- Servicios externos -->
+      <div class="bloque-tabla seccion" id="s-ter" data-nombre="Servicios externos">
+        <div class="franja"><h2>Servicios externos</h2></div>
+        <div class="tsc">
+          <table class="t">
+            <thead>
+              <tr><th class="nn">Nº</th><th>Detalle del servicio</th><th class="w-cant">Cant.</th><th class="w-pu">P. unit.</th>
+                  <th class="int" style="width:140px">Proveedor</th><th class="int w-pu">Costo</th>
+                  <th class="w-dec">Decisión</th><th class="w-tot">Total Bs</th><th class="w-x"></th></tr>
+            </thead>
+            <tbody>
+              <tr class="si">
+                <td class="nn">1</td>
+                <td><input class="c" data-f="desc" value="Rectificado de tambor de freno trasero" aria-label="Detalle del servicio"></td>
+                <td><input class="c n" data-f="cant" value="1" aria-label="Cantidad"></td>
+                <td><input class="c n" data-f="pu" value="380,00" aria-label="Precio unitario"></td>
+                <td class="int"><input class="c" value="Rectif. San Martín" aria-label="Proveedor"></td>
+                <td class="int"><input class="c n" data-f="costo" value="290,00" aria-label="Costo"></td>
+                <td class="w-dec dcel"><span class="dec-eti">Aceptado</span><span class="dec"><button type="button" class="s" data-d="si" aria-pressed="true" aria-label="Aceptar">Sí</button><button type="button" class="n" data-d="no" aria-pressed="false" aria-label="Rechazar">No</button></span></td>
+                <td class="val tot">0,00</td>
+                <td class="w-x"><button class="quitar" type="button" aria-label="Quitar fila">&times;</button></td>
+              </tr>
+              <tr class="pendiente">
+                <td class="nn">2</td>
+                <td><input class="c" data-f="desc" value="Rectificado de campana de freno delantera" aria-label="Detalle del servicio"></td>
+                <td><input class="c n" data-f="cant" value="1" aria-label="Cantidad"></td>
+                <td><input class="c n" data-f="pu" value="" placeholder="0,00" aria-label="Precio unitario"></td>
+                <td class="int"><input class="c" value="Frenos del Sur" aria-label="Proveedor"></td>
+                <td class="int"><input class="c n" data-f="costo" value="" aria-label="Costo"></td>
+                <td class="w-dec dcel"><span class="dec-eti">Sin decisión</span><span class="dec"><button type="button" class="s" data-d="si" aria-pressed="false" aria-label="Aceptar">Sí</button><button type="button" class="n" data-d="no" aria-pressed="false" aria-label="Rechazar">No</button></span></td>
+                <td class="val tot">0,00</td>
+                <td class="w-x"><button class="quitar" type="button" aria-label="Quitar fila">&times;</button></td>
+              </tr>
+            </tbody>
+            <tfoot><tr><td colspan="4">Importe de servicios externos Bs</td><td class="int"></td><td class="int"></td><td></td><td class="val sub">0,00</td><td></td></tr></tfoot>
+          </table>
+        </div>
+        <button class="mas" type="button">+ Fila</button>
+      </div>
+
+      <!-- Insumos y lavado -->
+      <div class="bloque-tabla seccion" id="s-ins" data-nombre="Insumos y lavado">
+        <div class="franja"><h2>Insumos y lavado</h2></div>
+        <div class="tsc">
+          <table class="t">
+            <thead>
+              <tr><th class="nn">Nº</th><th>Descripción</th><th class="w-cant">Cant.</th><th class="w-pu">P. unit.</th>
+                  <th class="int w-pu">Costo</th><th class="w-dec">Decisión</th><th class="w-tot">Total Bs</th><th class="w-x"></th></tr>
+            </thead>
+            <tbody>
+              <tr class="no">
+                <td class="nn">1</td>
+                <td><input class="c" data-f="desc" value="Lavado de chasis y engrase general" aria-label="Descripción"></td>
+                <td><input class="c n" data-f="cant" value="1" aria-label="Cantidad"></td>
+                <td><input class="c n" data-f="pu" value="120,00" aria-label="Precio unitario"></td>
+                <td class="int"><input class="c n" data-f="costo" value="70,00" aria-label="Costo"></td>
+                <td class="w-dec dcel"><span class="dec-eti">Rechazado</span><span class="dec"><button type="button" class="s" data-d="si" aria-pressed="false" aria-label="Aceptar">Sí</button><button type="button" class="n" data-d="no" aria-pressed="true" aria-label="Rechazar">No</button></span></td>
+                <td class="val tot">0,00</td>
+                <td class="w-x"><button class="quitar" type="button" aria-label="Quitar fila">&times;</button></td>
+              </tr>
+            </tbody>
+            <tfoot><tr><td colspan="4">Importe de insumos Bs</td><td class="int"></td><td></td><td class="val sub">0,00</td><td></td></tr></tfoot>
+          </table>
+        </div>
+        <button class="mas" type="button">+ Fila</button>
+      </div>
+
+      <!-- Lubricantes -->
+      <div class="bloque-tabla seccion" id="s-lub" data-nombre="Lubricantes">
+        <div class="franja"><h2>Lubricantes</h2></div>
+        <div class="tsc">
+          <table class="t">
+            <thead>
+              <tr><th class="nn">Nº</th><th>Descripción</th><th class="w-cant">Cant.</th><th class="w-pu">P. unit.</th>
+                  <th class="int w-pu">Costo</th><th class="w-dec">Decisión</th><th class="w-tot">Total Bs</th><th class="w-x"></th></tr>
+            </thead>
+            <tbody>
+              <tr class="pendiente">
+                <td class="nn">1</td>
+                <td><input class="c" data-f="desc" value="Aceite hidráulico ISO 68 · balde 20 L" aria-label="Descripción"></td>
+                <td><input class="c n" data-f="cant" value="1" aria-label="Cantidad"></td>
+                <td><input class="c n" data-f="pu" value="690,00" aria-label="Precio unitario"></td>
+                <td class="int"><input class="c n" data-f="costo" value="505,00" aria-label="Costo"></td>
+                <td class="w-dec dcel"><span class="dec-eti">Sin decisión</span><span class="dec"><button type="button" class="s" data-d="si" aria-pressed="false" aria-label="Aceptar">Sí</button><button type="button" class="n" data-d="no" aria-pressed="false" aria-label="Rechazar">No</button></span></td>
+                <td class="val tot">0,00</td>
+                <td class="w-x"><button class="quitar" type="button" aria-label="Quitar fila">&times;</button></td>
+              </tr>
+            </tbody>
+            <tfoot><tr><td colspan="4">Importe de lubricantes Bs</td><td class="int"></td><td></td><td class="val sub">0,00</td><td></td></tr></tfoot>
+          </table>
+        </div>
+        <button class="mas" type="button">+ Fila</button>
+      </div>
+
+      <!-- Repuestos -->
+      <div class="bloque-tabla seccion" id="s-rep" data-nombre="Repuestos">
+        <div class="franja"><h2>Repuestos</h2></div>
+        <div class="tsc">
+          <table class="t">
+            <thead>
+              <tr><th class="nn">Nº</th><th>Repuesto</th><th class="w-cod">Código</th><th class="w-cant">Cant.</th><th class="w-pu">P. unit.</th>
+                  <th class="int" style="width:140px">Proveedor</th><th class="int w-pu">Costo u.</th><th class="int w-cant">Margen</th>
+                  <th class="w-dec">Decisión</th><th class="w-tot">Total Bs</th><th class="w-x"></th></tr>
+            </thead>
+            <tbody>
+              <tr class="si">
+                <td class="nn">1</td>
+                <td><input class="c" data-f="desc" value="Retén de rueda trasera CR 55x80x10" aria-label="Repuesto"></td>
+                <td><input class="c" value="RT-55810" aria-label="Código"></td>
+                <td><input class="c n" data-f="cant" value="2" aria-label="Cantidad"></td>
+                <td><input class="c n" data-f="pu" value="145,00" aria-label="Precio unitario"></td>
+                <td class="int"><input class="c" value="Repuestos Oriente" aria-label="Proveedor"></td>
+                <td class="int"><input class="c n" data-f="costo" value="96,00" aria-label="Costo unitario"></td>
+                <td class="int val margen">—</td>
+                <td class="w-dec dcel"><span class="dec-eti">Aceptado</span><span class="dec"><button type="button" class="s" data-d="si" aria-pressed="true" aria-label="Aceptar">Sí</button><button type="button" class="n" data-d="no" aria-pressed="false" aria-label="Rechazar">No</button></span></td>
+                <td class="val tot">0,00</td>
+                <td class="w-x"><button class="quitar" type="button" aria-label="Quitar fila">&times;</button></td>
+              </tr>
+              <tr class="si">
+                <td class="nn">2</td>
+                <td><input class="c" data-f="desc" value="Kit de zapatas de freno · eje trasero" aria-label="Repuesto"></td>
+                <td><input class="c" value="KZ-2280" aria-label="Código"></td>
+                <td><input class="c n" data-f="cant" value="1" aria-label="Cantidad"></td>
+                <td><input class="c n" data-f="pu" value="1.240,00" aria-label="Precio unitario"></td>
+                <td class="int"><input class="c" value="Bolivia Truck Parts" aria-label="Proveedor"></td>
+                <td class="int"><input class="c n" data-f="costo" value="1.010,00" aria-label="Costo unitario"></td>
+                <td class="int val margen">—</td>
+                <td class="w-dec dcel"><span class="dec-eti">Aceptado</span><span class="dec"><button type="button" class="s" data-d="si" aria-pressed="true" aria-label="Aceptar">Sí</button><button type="button" class="n" data-d="no" aria-pressed="false" aria-label="Rechazar">No</button></span></td>
+                <td class="val tot">0,00</td>
+                <td class="w-x"><button class="quitar" type="button" aria-label="Quitar fila">&times;</button></td>
+              </tr>
+            </tbody>
+            <tfoot><tr><td colspan="5">Importe de repuestos Bs</td><td class="int"></td><td class="int"></td><td class="int"></td><td></td><td class="val sub">0,00</td><td></td></tr></tfoot>
+          </table>
+        </div>
+        <button class="mas" type="button">+ Fila</button>
+      </div>
+
+      <!-- Condiciones y total -->
+      <div class="cierre" id="s-cierre">
+        <div class="cond">
+          <div class="rej-tit" style="border-bottom:1px solid var(--linea)">Condiciones</div>
+          <div class="g-cond">
+            <label>Descuento acordado</label><span><input class="c" value="5,0 %" readonly aria-label="Descuento acordado"></span>
+            <label>Forma de pago</label><span><input class="c" value="Crédito 30 días" aria-label="Forma de pago"></span>
+            <label>Validez</label><span><input class="c" value="15 días calendario" aria-label="Validez"></span>
+            <label>Observaciones</label><textarea aria-label="Observaciones">Se recomienda revisar el juego de la dirección en el próximo ingreso. No se incluye en esta ampliación.</textarea>
+          </div>
+        </div>
+        <div class="totales">
+          <div class="tt"><span>Aprobado anteriormente</span><b>5.240,00</b></div>
+          <div class="tt"><span>Trabajos nuevos aceptados</span><b id="t-acepta">0,00</b></div>
+          <div class="tt leve"><span>Pendiente de decisión</span><b id="t-pend">0,00</b></div>
+          <div class="tt leve"><span>Rechazado por el cliente</span><b id="t-rech">0,00</b></div>
+          <div class="tt int"><span>Costo interno de lo aceptado</span><b id="t-costo">0,00</b></div>
+          <div class="tt int"><span>Margen bruto</span><b id="t-margen">0,00</b></div>
+          <div class="tt int"><span>Ratio de beneficio</span><b>por definir</b></div>
+          <div class="tt gran"><span>Total actualizado Bs</span><b id="t-total">0,00</b></div>
+        </div>
+      </div>
+
+      <div class="firmas">
+        <div>Jefe de taller · LKW Bolivia</div>
+        <div>Cliente · Transportes Andina S.R.L.</div>
+      </div>
+      <p class="pie-hoja">Los trabajos aprobados en documentos anteriores se muestran como referencia y no vuelven a cobrarse.</p>
+
+    </div><!-- /hoja -->
+  </section>
+
+  <!-- Barra inferior de una sola línea -->
+  <div class="barra" id="barra">
+    <span class="tot">Total actualizado<b id="b-total">Bs 0,00</b></span>
+    <span class="sep"></span>
+    <span class="pend" id="b-pend"></span>
+    <span class="acc">
+      <button class="bt" id="b-guardar">Guardar borrador</button>
+      <button class="bt pri" id="b-revisar">Revisar con cliente</button>
+    </span>
+  </div>
+
+  <!-- ========================================================== PROFORMAS -->
+  <section class="pant" id="pantalla-listado">
+    <div class="enc">
+      <div><h1>Proformas</h1><p>Santa Cruz · 6 documentos</p></div>
+      <div class="acc"><button class="bt pri">+ Nueva proforma</button></div>
+    </div>
+    <div class="caja">
+      <table class="tl">
+        <thead><tr><th style="width:132px">Número</th><th style="width:106px">Etapa</th><th>Cliente y camión</th>
+          <th style="width:106px">Fecha</th><th style="width:118px">Estado</th><th class="n" style="width:120px">Total Bs</th><th style="width:64px"></th></tr></thead>
+        <tbody>
+          <tr><td><span class="ref">PF-2026-000148</span></td><td>Ampliación 2</td><td>Transportes Andina S.R.L. · 1234-ABC Volvo FH 440</td><td>21/07/2026</td><td><span class="est est-at">En revisión</span></td><td class="n">8.492,50</td><td><button class="bt" data-ir="proforma" style="height:25px;padding:0 9px">Abrir</button></td></tr>
+          <tr><td><span class="ref">PF-2026-000147</span></td><td>Parte 1</td><td>Minera San Cristóbal · 3821-XKM Scania R450</td><td>20/07/2026</td><td><span class="est est-nt">Borrador</span></td><td class="n">12.410,00</td><td><button class="bt" style="height:25px;padding:0 9px">Abrir</button></td></tr>
+          <tr><td><span class="ref">PF-2026-000142</span></td><td>Ampliación 1</td><td>Transportes Andina S.R.L. · 1234-ABC Volvo FH 440</td><td>18/07/2026</td><td><span class="est est-ok">Aceptada</span></td><td class="n">5.240,00</td><td><button class="bt" style="height:25px;padding:0 9px">Abrir</button></td></tr>
+          <tr><td><span class="ref">PF-2026-000139</span></td><td>Parte 1</td><td>Agroindustrias del Este · 5590-TRC Iveco Stralis</td><td>17/07/2026</td><td><span class="est est-ok">Aceptada</span></td><td class="n">2.180,00</td><td><button class="bt" style="height:25px;padding:0 9px">Abrir</button></td></tr>
+          <tr><td><span class="ref">PF-2026-000131</span></td><td>Parte 1</td><td>Transportes Andina S.R.L. · 1234-ABC Volvo FH 440</td><td>14/07/2026</td><td><span class="est est-ok">Aceptada</span></td><td class="n">3.690,00</td><td><button class="bt" style="height:25px;padding:0 9px">Abrir</button></td></tr>
+          <tr class="gris"><td><span class="ref">PF-2026-000128</span></td><td>Parte 1</td><td>Constructora Pari · 7712-BNS Volvo FMX</td><td>11/07/2026</td><td><span class="est est-no">Anulada</span></td><td class="n">1.940,00</td><td><button class="bt" style="height:25px;padding:0 9px">Abrir</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ========================================================== ORDEN DE SERVICIO -->
+  <section class="pant" id="pantalla-os">
+    <div class="enc">
+      <div>
+        <h1>OS-2026-000087 · 1234-ABC Volvo FH 440</h1>
+        <p>Transportes Andina S.R.L. · Santa Cruz · recibido 14/07/2026 · entrega estimada 29/07/2026</p>
+      </div>
+      <div class="acc">
+        <button class="bt">Imprimir</button>
+        <button class="bt pri" data-ir="proforma">Revisar ampliación</button>
+      </div>
+    </div>
+
+    <div class="caja">
+      <div class="caja-cab">Expediente <span class="est est-at" style="margin-left:auto">2 decisiones pendientes</span></div>
+      <dl class="fila-datos">
+        <div><dt>Estado</dt><dd>En mantenimiento</dd></div>
+        <div><dt>Total aprobado</dt><dd>Bs 5.240,00</dd></div>
+        <div><dt>Pendiente del cliente</dt><dd>Bs 690,00</dd></div>
+        <div><dt>Si acepta todo</dt><dd>Bs 8.492,50</dd></div>
+        <div><dt>Responsable</dt><dd>Mauricio Rojas</dd></div>
+        <div><dt>Ratio interno</dt><dd>por definir</dd></div>
+      </dl>
+    </div>
+
+    <div class="caja">
+      <div class="caja-cab">Historial</div>
+      <table class="tl">
+        <thead><tr><th style="width:132px">Documento</th><th style="width:132px">Etapa</th><th>Resultado</th><th style="width:112px">Fecha</th><th class="n" style="width:126px">Acumulado Bs</th><th style="width:64px"></th></tr></thead>
+        <tbody>
+          <tr><td><span class="ref">PF-2026-000131</span></td><td>Proforma inicial</td><td>3 ítems aceptados</td><td>14/07/2026</td><td class="n">3.690,00</td><td><button class="bt" style="height:25px;padding:0 9px">Ver</button></td></tr>
+          <tr><td><span class="ref">PF-2026-000142</span></td><td>Ampliación 1</td><td>2 ítems aceptados</td><td>18/07/2026</td><td class="n">5.240,00</td><td><button class="bt" style="height:25px;padding:0 9px">Ver</button></td></tr>
+          <tr class="amb"><td><span class="ref">PF-2026-000148</span></td><td>Ampliación 2</td><td>3 aceptados · 1 rechazado · 2 sin decisión</td><td>21/07/2026</td><td class="n">8.492,50</td><td><button class="bt pri" data-ir="proforma" style="height:25px;padding:0 9px">Abrir</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="caja">
+      <div class="caja-cab">Trabajos acumulados</div>
+      <table class="tl">
+        <thead><tr><th style="width:112px">Origen</th><th style="width:140px">Tipo</th><th>Detalle</th><th style="width:124px">Decisión</th><th class="n" style="width:114px">Total Bs</th></tr></thead>
+        <tbody>
+          <tr class="gris"><td><span class="ref">PF-000131</span></td><td>Mano de obra</td><td>Mantenimiento preventivo 20.000 km</td><td>Aceptado</td><td class="n">870,00</td></tr>
+          <tr class="gris"><td><span class="ref">PF-000131</span></td><td>Lubricantes</td><td>Aceite motor 15W40 · balde 20 L</td><td>Aceptado</td><td class="n">1.180,00</td></tr>
+          <tr class="gris"><td><span class="ref">PF-000131</span></td><td>Repuestos</td><td>Juego de filtros</td><td>Aceptado</td><td class="n">1.640,00</td></tr>
+          <tr class="gris"><td><span class="ref">PF-000142</span></td><td>Mano de obra</td><td>Ajuste de suspensión delantera</td><td>Aceptado</td><td class="n">580,00</td></tr>
+          <tr class="gris"><td><span class="ref">PF-000142</span></td><td>Repuestos</td><td>Bujes de muelle delantero</td><td>Aceptado</td><td class="n">970,00</td></tr>
+          <tr><td><span class="ref">PF-000148</span></td><td>Mano de obra</td><td>Cambio de retén de rueda trasera lado izquierdo</td><td>Aceptado</td><td class="n">507,50</td></tr>
+          <tr><td><span class="ref">PF-000148</span></td><td>Mano de obra</td><td>Diagnóstico del sistema de frenos</td><td>Aceptado</td><td class="n">145,00</td></tr>
+          <tr><td><span class="ref">PF-000148</span></td><td>Servicios externos</td><td>Rectificado de tambor de freno trasero</td><td>Aceptado</td><td class="n">380,00</td></tr>
+          <tr><td><span class="ref">PF-000148</span></td><td>Repuestos</td><td>Retén de rueda trasera CR 55x80x10</td><td>Aceptado</td><td class="n">290,00</td></tr>
+          <tr><td><span class="ref">PF-000148</span></td><td>Repuestos</td><td>Kit de zapatas de freno · eje trasero</td><td>Aceptado</td><td class="n">1.240,00</td></tr>
+          <tr class="amb"><td><span class="ref">PF-000148</span></td><td>Lubricantes</td><td>Aceite hidráulico ISO 68 · balde 20 L</td><td>Sin decisión</td><td class="n">690,00</td></tr>
+          <tr class="amb"><td><span class="ref">PF-000148</span></td><td>Servicios externos</td><td>Rectificado de campana de freno delantera</td><td>Sin decisión</td><td class="n">0,00</td></tr>
+          <tr class="gris"><td><span class="ref">PF-000148</span></td><td>Insumos</td><td style="text-decoration:line-through">Lavado de chasis y engrase general</td><td>Rechazado</td><td class="n">120,00</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ========================================================== INICIO -->
+  <section class="pant" id="pantalla-inicio">
+    <div class="enc">
+      <div><h1>Mi trabajo de hoy</h1><p>Mauricio Rojas · Jefe de taller · Santa Cruz</p></div>
+      <div class="acc"><button class="bt pri">+ Nueva proforma</button></div>
+    </div>
+    <div class="caja">
+      <div class="caja-cab">Pendiente de tu parte o del cliente</div>
+      <table class="tl">
+        <thead><tr><th style="width:132px">Documento</th><th>Cliente y camión</th><th style="width:210px">Qué falta</th><th style="width:100px">Desde</th><th style="width:64px"></th></tr></thead>
+        <tbody>
+          <tr class="amb"><td><span class="ref">PF-2026-000148</span></td><td>Transportes Andina · 1234-ABC</td><td>2 decisiones pendientes</td><td>hace 6 días</td><td><button class="bt pri" data-ir="proforma" style="height:25px;padding:0 9px">Abrir</button></td></tr>
+          <tr><td><span class="ref">PF-2026-000147</span></td><td>Minera San Cristóbal · 3821-XKM</td><td>Borrador sin enviar</td><td>hace 7 días</td><td><button class="bt" style="height:25px;padding:0 9px">Abrir</button></td></tr>
+          <tr><td><span class="ref">OS-2026-000081</span></td><td>Agroindustrias del Este · 5590-TRC</td><td>Diagnóstico sin registrar</td><td>hace 2 días</td><td><button class="bt" style="height:25px;padding:0 9px">Abrir</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="caja">
+      <div class="caja-cab">Camiones en taller</div>
+      <table class="tl">
+        <thead><tr><th style="width:132px">Orden</th><th>Cliente y camión</th><th style="width:150px">Estado</th><th style="width:126px">Entrega</th><th class="n" style="width:120px">Aprobado Bs</th><th style="width:64px"></th></tr></thead>
+        <tbody>
+          <tr><td><span class="ref">OS-2026-000087</span></td><td>Transportes Andina · 1234-ABC Volvo FH 440</td><td>En mantenimiento</td><td>29/07/2026</td><td class="n">5.240,00</td><td><button class="bt" data-ir="os" style="height:25px;padding:0 9px">Abrir</button></td></tr>
+          <tr><td><span class="ref">OS-2026-000085</span></td><td>Minera San Cristóbal · 9021-LPZ Scania G410</td><td>En mantenimiento</td><td>28/07/2026</td><td class="n">9.870,00</td><td><button class="bt" style="height:25px;padding:0 9px">Abrir</button></td></tr>
+          <tr><td><span class="ref">OS-2026-000081</span></td><td>Agroindustrias del Este · 5590-TRC Iveco Stralis</td><td>Lista para cierre</td><td>27/07/2026</td><td class="n">2.180,00</td><td><button class="bt" style="height:25px;padding:0 9px">Abrir</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</div><!-- /marco -->
+
+<script>
+(function(){
+  'use strict';
+  var APROBADO = 5240;
+  var $  = function(s,c){ return (c||document).querySelector(s); };
+  var $$ = function(s,c){ return Array.prototype.slice.call((c||document).querySelectorAll(s)); };
+
+  function num(v){
+    v = (v == null ? '' : String(v)).trim();
+    if(!v) return 0;
+    v = v.replace(/[^\d,.-]/g,'').replace(/\./g,'').replace(',','.');
+    var n = parseFloat(v);
+    return isNaN(n) ? 0 : n;
+  }
+  function fmt(n){
+    var p = Math.abs(n).toFixed(2).split('.');
+    return p[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.') + ',' + p[1];
+  }
+
+  /* ------------------------------------------------------------------ menu */
+  function menu(abrir){
+    $('#menu').classList.toggle('abierto', abrir);
+    $('#velo').classList.toggle('abierto', abrir);
+  }
+  $('#abrir-menu').addEventListener('click', function(){ menu(true); });
+  $('#velo').addEventListener('click', function(){ menu(false); });
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape') menu(false); });
+
+  /* ------------------------------------------------------------------ pantallas */
+  var rutas = {
+    proforma: {el:'pantalla-proforma', ruta:'Proformas / <b>PF-2026-000148</b>', riel:'listado'},
+    listado:  {el:'pantalla-listado',  ruta:'<b>Proformas</b>',                  riel:'listado'},
+    os:       {el:'pantalla-os',       ruta:'Órdenes de servicio / <b>OS-2026-000087</b>', riel:'os'},
+    inicio:   {el:'pantalla-inicio',   ruta:'<b>Mi trabajo de hoy</b>',          riel:'inicio'}
+  };
+  function ir(clave){
+    var r = rutas[clave]; if(!r) return;
+    menu(false);
+    document.body.classList.remove('previa');
+    $$('.pant').forEach(function(s){ s.classList.remove('viva'); });
+    $('#' + r.el).classList.add('viva');
+    $('#ruta').innerHTML = r.ruta;
+    $$('.riel a, .menu a').forEach(function(a){ a.classList.toggle('on', a.getAttribute('data-ir') === r.riel); });
+    var esProforma = clave === 'proforma';
+    $('#barra').style.display   = esProforma ? 'flex' : 'none';
+    $('#acciones-doc').style.display = esProforma ? 'flex' : 'none';
+    $('#estado-doc').style.display   = esProforma ? 'inline-flex' : 'none';
+    window.scrollTo(0,0);
+  }
+
+  /* ------------------------------------------------------------------ calculo */
+  function secciones(){ return $$('.seccion'); }
+
+  function recalcular(){
+    var aceptado = 0, pendiente = 0, rechazado = 0, costo = 0, pendientes = [];
+
+    secciones().forEach(function(sec){
+      var sub = 0;
+      $$('tbody tr', sec).forEach(function(tr, i){
+        var cant = num((($('[data-f="cant"]', tr)) || {}).value);
+        var pu   = num((($('[data-f="pu"]',   tr)) || {}).value);
+        var cu   = num((($('[data-f="costo"]',tr)) || {}).value);
+        var total = cant * pu;
+        var celda = $('.tot', tr);
+        if(celda) celda.textContent = fmt(total);
+
+        var mg = $('.margen', tr);
+        if(mg){
+          if(pu > 0 && cu > 0){
+            var m = ((pu - cu) / pu) * 100;
+            mg.textContent = m.toFixed(1).replace('.',',') + ' %';
+            mg.style.color = m >= 25 ? 'var(--ok)' : 'var(--at)';
+          } else { mg.textContent = '—'; mg.style.color = ''; }
+        }
+
+        if(tr.classList.contains('no')){
+          rechazado += total;
+        } else {
+          sub += total;
+          if(tr.classList.contains('si')){ aceptado += total; costo += cu * cant; }
+          else {
+            pendiente += total;
+            var d = (($('[data-f="desc"]', tr)) || {}).value || '';
+            pendientes.push({sec:sec, tr:tr, txt:(d.trim() || ('fila ' + (i+1))), nombre:sec.getAttribute('data-nombre')});
+          }
+        }
+      });
+      var s = $('.sub', sec);
+      if(s) s.textContent = fmt(sub);
+    });
+
+    var total = APROBADO + aceptado;
+    $('#t-acepta').textContent = fmt(aceptado);
+    $('#t-pend').textContent   = fmt(pendiente);
+    $('#t-rech').textContent   = fmt(rechazado);
+    $('#t-costo').textContent  = fmt(costo);
+    $('#t-margen').textContent = fmt(aceptado - costo);
+    $('#t-total').textContent  = fmt(total);
+    $('#b-total').textContent  = 'Bs ' + fmt(total);
+
+    var p = $('#b-pend');
+    p.innerHTML = '';
+    if(pendientes.length === 0){
+      p.className = 'pend ok';
+      p.textContent = 'Todo decidido';
+      $('#b-revisar').disabled = false;
+    } else {
+      p.className = 'pend';
+      p.appendChild(document.createTextNode(
+        pendientes.length + (pendientes.length === 1 ? ' decisión pendiente' : ' decisiones pendientes')));
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'ver';
+      b.title = pendientes.map(function(x){ return x.nombre + ': ' + x.txt; }).join(' · ');
+      b.addEventListener('click', function(){ llevarA(pendientes[0].tr); });
+      p.appendChild(b);
+      $('#b-revisar').disabled = true;
+    }
+  }
+
+  function llevarA(el, foco){
+    if(el && el.scrollIntoView) el.scrollIntoView({behavior:'smooth', block:'center'});
+    if(foco) setTimeout(function(){ foco.focus({preventScroll:true}); }, 240);
+  }
+
+  /* ------------------------------------------------------------------ validacion
+     Nada se marca al abrir. Solo al abandonar un campo incorrecto
+     o al pulsar Guardar / Revisar. */
+  function problema(inp){
+    var tr = inp.closest('tr'); if(!tr) return null;
+    var f    = inp.getAttribute('data-f');
+    var desc = $('[data-f="desc"]', tr);
+    var cant = $('[data-f="cant"]', tr);
+    var pu   = $('[data-f="pu"]',   tr);
+    var hayDesc = desc && desc.value.trim() !== '';
+    if(f === 'desc' && !hayDesc && (num(cant && cant.value) > 0 || num(pu && pu.value) > 0)) return 'Falta la descripción';
+    if(f === 'pu'   &&  hayDesc && num(inp.value) <= 0) return 'Falta el precio';
+    if(f === 'cant' &&  hayDesc && num(inp.value) <= 0) return 'Falta la cantidad';
+    return null;
+  }
+  function marcar(inp, msg){
+    var td = inp.parentElement, previo = $('.aviso-campo', td);
+    if(previo) previo.remove();
+    if(msg){
+      inp.classList.add('mal');
+      inp.setAttribute('aria-invalid','true');
+      var s = document.createElement('span');
+      s.className = 'aviso-campo';
+      s.textContent = msg;
+      td.appendChild(s);
+    } else {
+      inp.classList.remove('mal');
+      inp.removeAttribute('aria-invalid');
+    }
+  }
+  function validarTodo(){
+    var malos = [];
+    secciones().forEach(function(sec){
+      $$('tbody tr [data-f]', sec).forEach(function(inp){
+        var msg = problema(inp);
+        marcar(inp, msg);
+        if(msg) malos.push({inp:inp, msg:msg, sec:sec, tr:inp.closest('tr')});
+      });
+    });
+    var aviso = $('#aviso');
+    if(malos.length === 0){ aviso.classList.remove('visible'); return true; }
+    var primero = malos[0];
+    var fila = $$('tbody tr', primero.sec).indexOf(primero.tr) + 1;
+    $('#aviso-txt').textContent = malos.length === 1
+      ? primero.msg + ' en ' + primero.sec.getAttribute('data-nombre') + ', fila ' + fila + '.'
+      : malos.length + ' campos sin completar. El primero: ' + primero.msg.toLowerCase() +
+        ' en ' + primero.sec.getAttribute('data-nombre') + ', fila ' + fila + '.';
+    aviso.classList.add('visible');
+    $('#aviso-ir').onclick = function(){ llevarA(primero.tr, primero.inp); };
+    llevarA(primero.tr, primero.inp);
+    return false;
+  }
+
+  /* ------------------------------------------------------------------ filas */
+  function renumerar(sec){
+    $$('tbody tr', sec).forEach(function(tr,i){ var n = $('.nn', tr); if(n) n.textContent = i+1; });
+  }
+  function nuevaFila(sec){
+    var cuerpo = $('tbody', sec), ultima = cuerpo.lastElementChild;
+    if(!ultima) return;
+    var f = ultima.cloneNode(true);
+    f.className = 'pendiente';
+    $$('input', f).forEach(function(i){
+      i.value = '';
+      i.classList.remove('mal');
+      i.removeAttribute('id');
+      i.removeAttribute('aria-invalid');
+    });
+    $$('.aviso-campo', f).forEach(function(a){ a.remove(); });
+    $$('.dec button', f).forEach(function(b){ b.setAttribute('aria-pressed','false'); });
+    var e = $('.dec-eti', f); if(e) e.textContent = 'Sin decisión';
+    var t = $('.tot', f);     if(t) t.textContent = '0,00';
+    var m = $('.margen', f);  if(m) m.textContent = '—';
+    cuerpo.appendChild(f);
+    renumerar(sec);
+    recalcular();
+    var primero = $('input', f);
+    if(primero) primero.focus();
+  }
+
+  /* ------------------------------------------------------------------ eventos */
+  document.addEventListener('click', function(e){
+    var t;
+
+    if((t = e.target.closest('[data-ir]'))){ e.preventDefault(); ir(t.getAttribute('data-ir')); return; }
+
+    if((t = e.target.closest('.dec button'))){
+      var fila = t.closest('tr'), grupo = t.parentElement;
+      var activo = t.getAttribute('aria-pressed') === 'true';
+      $$('button', grupo).forEach(function(b){ b.setAttribute('aria-pressed','false'); });
+      fila.classList.remove('si','no','pendiente');
+      if(activo){
+        fila.classList.add('pendiente');
+        $('.dec-eti', fila).textContent = 'Sin decisión';
+      } else {
+        t.setAttribute('aria-pressed','true');
+        var si = t.getAttribute('data-d') === 'si';
+        fila.classList.add(si ? 'si' : 'no');
+        $('.dec-eti', fila).textContent = si ? 'Aceptado' : 'Rechazado';
+      }
+      recalcular();
+      return;
+    }
+
+    if((t = e.target.closest('.quitar'))){
+      var sec = t.closest('.seccion');
+      t.closest('tr').remove();
+      renumerar(sec);
+      recalcular();
+      return;
+    }
+
+    if((t = e.target.closest('.mas'))){ nuevaFila(t.closest('.seccion')); return; }
+
+    if(e.target.id === 'tg-interno'){
+      var on = !document.body.classList.contains('interno');
+      document.body.classList.toggle('interno', on);
+      e.target.setAttribute('aria-pressed', on ? 'true' : 'false');
+      return;
+    }
+    if(e.target.id === 'btn-previa'){ document.body.classList.add('previa'); window.scrollTo(0,0); return; }
+    if(e.target.id === 'btn-volver-editar'){ document.body.classList.remove('previa'); return; }
+    if(e.target.id === 'btn-imprimir'){ window.print(); return; }
+    if(e.target.id === 'b-guardar' || e.target.id === 'b-revisar'){ validarTodo(); return; }
+  });
+
+  /* Marcar el problema solo al abandonar el campo */
+  document.addEventListener('focusout', function(e){
+    var inp = e.target.closest('.seccion [data-f]');
+    if(!inp) return;
+    marcar(inp, problema(inp));
+    if(!$$('.seccion .mal').length) $('#aviso').classList.remove('visible');
+  });
+
+  document.addEventListener('input', function(e){
+    if(!e.target.closest('.hoja')) return;
+    if(e.target.classList.contains('mal') && !problema(e.target)) marcar(e.target, null);
+    recalcular();
+  });
+
+  /* Enter en la última fila crea otra */
+  document.addEventListener('keydown', function(e){
+    if(e.key !== 'Enter') return;
+    var inp = e.target.closest('.seccion tbody input');
+    if(!inp) return;
+    e.preventDefault();
+    var tr = inp.closest('tr');
+    if(tr !== tr.parentElement.lastElementChild) return;
+    nuevaFila(inp.closest('.seccion'));
+  });
+
+  $('#ir-seccion').addEventListener('change', function(){
+    var d = document.getElementById(this.value);
+    if(d) d.scrollIntoView({behavior:'smooth', block:'start'});
+    this.value = '';
+  });
+
+  recalcular();
+  ir('proforma');
+})();
+</script>
+</body>
+</html>

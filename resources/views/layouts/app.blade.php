@@ -6,13 +6,14 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('titulo', 'Panel') · {{ config('app.name') }}</title>
     <link rel="stylesheet" href="{{ asset('css/lkw.css') }}?v={{ @filemtime(public_path('css/lkw.css')) ?: '1' }}">
+    @stack('styles')
 </head>
 @php
     $u = auth()->user();
     $sucursales = $u->sucursalesAutorizadas();
     $sucActiva = \App\Models\Sucursal::find(session('sucursal_activa_id'));
 @endphp
-<body class="lkw">
+<body class="lkw @yield('body-class')">
 <div class="lay">
     <div class="backdrop" id="bd" onclick="cerrarMenu()"></div>
 
@@ -24,7 +25,23 @@
                 <x-icon name="home"/> Mi trabajo de hoy
             </a>
 
-            @if($u->can('usuarios.ver') || $u->can('roles.ver') || $u->can('sucursales.ver') || $u->can('auditoria.ver'))
+            @if($u->can('proformas.ver') || $u->can('ordenes_servicio.ver'))
+                <div class="sidebar-grupo">Servicio</div>
+                @can('proformas.ver')
+                    <a href="{{ route('proformas.index') }}"
+                       class="nav-link {{ request()->routeIs('proformas.*') ? 'activo' : '' }}">
+                        <x-icon name="edit"/> Proformas
+                    </a>
+                @endcan
+                @can('ordenes_servicio.ver')
+                    <a href="{{ route('ordenes-servicio.index') }}"
+                       class="nav-link {{ request()->routeIs('ordenes-servicio.*') ? 'activo' : '' }}">
+                        <x-icon name="truck"/> Órdenes de servicio
+                    </a>
+                @endcan
+            @endif
+
+            @if($u->can('usuarios.ver') || $u->can('roles.ver') || $u->can('sucursales.ver') || $u->can('auditoria.ver') || $u->can('parametros_proforma.ver'))
                 <div class="sidebar-grupo">Administracion</div>
                 @can('usuarios.ver')
                     <a href="{{ route('admin.usuarios.index') }}" class="nav-link {{ request()->routeIs('admin.usuarios.*') ? 'activo' : '' }}">
@@ -46,11 +63,16 @@
                         <x-icon name="list"/> Auditoria
                     </a>
                 @endcan
+                @can('parametros_proforma.ver')
+                    <a href="{{ route('admin.parametros-proforma.index') }}" class="nav-link {{ request()->routeIs('admin.parametros-proforma.*') ? 'activo' : '' }}">
+                        <x-icon name="edit"/> Parámetros de proforma
+                    </a>
+                @endcan
             @endif
 
-            {{-- Modulos de fases posteriores: accesos deshabilitados, sin funcionalidad. --}}
+            {{-- Módulos que todavía no forman parte del corte funcional actual. --}}
             <div class="sidebar-grupo">Proximas fases</div>
-            @foreach(['Taller','Proformas','Almacen','Caja','Reportes'] as $mod)
+            @foreach(['Almacen','Caja','Reportes'] as $mod)
                 <span class="nav-link desactivado" title="Disponible en una fase posterior">
                     <x-icon name="clock"/> {{ $mod }}
                 </span>
@@ -108,7 +130,7 @@
             </details>
         </header>
 
-        <main class="contenido">
+        <main class="contenido @yield('contenido-class')">
             @if (session('success'))<div class="alerta alerta-ok">{{ session('success') }}</div>@endif
             @if (session('error'))<div class="alerta alerta-error">{{ session('error') }}</div>@endif
             @if (session('info'))<div class="alerta alerta-info">{{ session('info') }}</div>@endif

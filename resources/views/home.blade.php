@@ -44,9 +44,31 @@
 </div>
 @endcan
 
-<div class="sub" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--tx-suave);font-weight:700;margin:18px 0 8px">Proximas fases del sistema</div>
+@if($u->can('proformas.ver') || $u->can('ordenes_servicio.ver'))
+<div class="sub" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--tx-suave);font-weight:700;margin:18px 0 8px">Fase 1 · Servicio</div>
 <div class="accesos">
-    @foreach(['Taller y ordenes de servicio' => 'Recepcion, diagnostico y reparacion','Proformas' => 'Cotizaciones y aprobacion del cliente','Almacen' => 'Repuestos, lubricantes e insumos','Caja y contabilidad' => 'Cobros, gastos y arqueo','Reportes' => 'Indicadores por tipo de usuario'] as $t => $d)
+    @can('proformas.ver')
+    <a class="acceso" href="{{ route('proformas.index') }}">
+        <div class="ic"><x-icon name="edit"/></div>
+        <h3>Proformas</h3>
+        <p>Crear, corregir y acordar la proforma inicial con el cliente</p>
+        <span class="badge-fase" style="color:var(--azul);background:var(--azul-s);border-color:#cfe0f3">Módulo funcional</span>
+    </a>
+    @endcan
+    @can('ordenes_servicio.ver')
+    <a class="acceso" href="{{ route('ordenes-servicio.index') }}">
+        <div class="ic"><x-icon name="truck"/></div>
+        <h3>Órdenes de servicio</h3>
+        <p>Abrir la OS, seguir el trabajo y revisar ampliaciones de la parte 2</p>
+        <span class="badge-fase" style="color:#815000;background:#fff1d4;border-color:#e7b85d">Corte inicial con orden de prueba</span>
+    </a>
+    @endcan
+</div>
+@endif
+
+<div class="sub" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--tx-suave);font-weight:700;margin:18px 0 8px">Siguientes cortes del sistema</div>
+<div class="accesos">
+    @foreach(['Almacen' => 'Repuestos, lubricantes e insumos','Caja y contabilidad' => 'Cobros, gastos y arqueo','Reportes' => 'Indicadores por tipo de usuario'] as $t => $d)
         <div class="acceso futuro" title="Disponible en una fase posterior">
             <div class="ic"><x-icon name="clock"/></div>
             <h3>{{ $t }}</h3><p>{{ $d }}</p>

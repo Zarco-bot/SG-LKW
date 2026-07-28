@@ -70,4 +70,22 @@ class Auditoria extends Model
     public const ROL_EDITADO = 'rol_editado';
 
     public const SUCURSAL_EDITADA = 'sucursal_editada';
+
+    public const PROFORMA_CREADA = 'proforma_creada';
+
+    public const PROFORMA_EDITADA = 'proforma_editada';
+
+    public const PROFORMA_ENVIADA = 'proforma_enviada';
+
+    public const PROFORMA_ACEPTADA = 'proforma_aceptada';
+
+    public const PROFORMA_ANULADA = 'proforma_anulada';
+
+    public const PROFORMA_ELIMINADA = 'proforma_eliminada';
+
+    public const PARAMETRO_PROFORMA_MODIFICADO = 'parametro_proforma_modificado';
+
+    public const ORDEN_SERVICIO_CREADA = 'orden_servicio_creada';
+
+    public const PROFORMA_AMPLIACION_CREADA = 'proforma_ampliacion_creada';
 }

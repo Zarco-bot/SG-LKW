@@ -13,6 +13,13 @@ set -e
 # Migraciones y seeders NO se ejecutan aqui: son un paso explicito de
 # instalacion/despliegue (ver README y docs/DESPLIEGUE.md).
 
+# El código se monta desde Windows en desarrollo y ese montaje reemplaza los
+# propietarios definidos durante el build. Normalizar antes y después de los
+# comandos Artisan evita que PHP-FPM pierda acceso a vistas compiladas y logs.
+mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs
+chown -R www-data:www-data storage bootstrap/cache || true
+chmod -R ug+rwX storage bootstrap/cache || true
+
 if [ "${APP_ENV}" = "production" ]; then
     php artisan config:cache
     php artisan route:cache
@@ -20,5 +27,8 @@ if [ "${APP_ENV}" = "production" ]; then
 else
     php artisan optimize:clear || true
 fi
+
+chown -R www-data:www-data storage bootstrap/cache || true
+chmod -R ug+rwX storage bootstrap/cache || true
 
 exec "$@"

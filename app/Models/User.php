@@ -46,6 +46,16 @@ class User extends Authenticatable
         return $this->belongsTo(Sucursal::class, 'sucursal_id')->withTrashed();
     }
 
+    public function proformasCreadas()
+    {
+        return $this->hasMany(Proforma::class, 'creado_por');
+    }
+
+    public function ordenesServicioCreadas()
+    {
+        return $this->hasMany(OrdenServicio::class, 'creado_por');
+    }
+
     /** Sucursales adicionales autorizadas (ademas de la principal). */
     public function sucursalesAdicionales()
     {

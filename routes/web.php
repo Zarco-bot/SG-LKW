@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AuditoriaController;
+use App\Http\Controllers\Admin\ParametroProformaController;
 use App\Http\Controllers\Admin\RolController;
 use App\Http\Controllers\Admin\SucursalController;
 use App\Http\Controllers\Admin\UsuarioController;
@@ -8,8 +9,11 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordCambioController;
 use App\Http\Controllers\Auth\PasswordRecuperacionController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\OrdenServicioController;
 use App\Http\Controllers\PerfilController;
+use App\Http\Controllers\ProformaController;
 use App\Http\Controllers\SucursalSesionController;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -30,10 +34,10 @@ Route::get('/', fn () => auth()->check() ? redirect()->route('home') : redirect(
 // Readiness: aplicacion + base de datos. Publico (sin sesion), para health checks.
 Route::get('/health/ready', function () {
     try {
-        \Illuminate\Support\Facades\DB::connection()->getPdo();
+        DB::connection()->getPdo();
 
         return response()->json(['estado' => 'ok', 'bd' => 'ok'], 200);
-    } catch (\Throwable $e) {
+    } catch (Throwable $e) {
         return response()->json(['estado' => 'degradado', 'bd' => 'sin_conexion'], 503);
     }
 })->name('health.ready');
@@ -70,6 +74,54 @@ Route::middleware('auth')->group(function () {
     Route::middleware('sucursal.activa')->group(function () {
 
         Route::get('/home', [HomeController::class, 'index'])->name('home');
+
+        // Flujo operativo de la Fase 1: proforma inicial, aceptación,
+        // expediente/OS y ampliaciones acumulativas durante el mantenimiento.
+        Route::middleware('permiso:proformas.ver')->group(function () {
+            Route::get('/proformas', [ProformaController::class, 'index'])->name('proformas.index');
+            Route::get('/proformas/{proforma}', [ProformaController::class, 'show'])
+                ->whereNumber('proforma')->name('proformas.show');
+        });
+        Route::middleware('permiso:proformas.crear')->group(function () {
+            Route::get('/proformas/crear/nueva', [ProformaController::class, 'create'])->name('proformas.create');
+            Route::post('/proformas', [ProformaController::class, 'store'])->name('proformas.store');
+            Route::post(
+                '/ordenes-servicio/{ordenServicio}/proformas/ampliacion',
+                [ProformaController::class, 'crearAmpliacion']
+            )
+                ->whereNumber('ordenServicio')
+                ->middleware('permiso:ordenes_servicio.ver')
+                ->name('proformas.ampliacion.crear');
+        });
+        Route::middleware('permiso:proformas.editar')->group(function () {
+            Route::get('/proformas/{proforma}/editar', [ProformaController::class, 'edit'])
+                ->whereNumber('proforma')->name('proformas.edit');
+            Route::put('/proformas/{proforma}', [ProformaController::class, 'update'])
+                ->whereNumber('proforma')->name('proformas.update');
+        });
+        Route::post('/proformas/{proforma}/aceptar', [ProformaController::class, 'aceptar'])
+            ->whereNumber('proforma')->middleware('permiso:proformas.aceptar')->name('proformas.aceptar');
+        Route::post('/proformas/{proforma}/anular', [ProformaController::class, 'anular'])
+            ->whereNumber('proforma')->middleware('permiso:proformas.anular')->name('proformas.anular');
+        Route::delete('/proformas/{proforma}', [ProformaController::class, 'destroy'])
+            ->whereNumber('proforma')->middleware('permiso:proformas.eliminar')->name('proformas.destroy');
+        Route::get('/proformas/prueba', fn () => redirect()->route('proformas.create'))
+            ->name('proformas.prueba');
+
+        Route::middleware('permiso:ordenes_servicio.ver')->group(function () {
+            Route::get('/ordenes-servicio', [OrdenServicioController::class, 'index'])
+                ->name('ordenes-servicio.index');
+            Route::get('/ordenes-servicio/{ordenServicio}', [OrdenServicioController::class, 'show'])
+                ->whereNumber('ordenServicio')
+                ->name('ordenes-servicio.show');
+        });
+        Route::post(
+            '/proformas/{proforma}/orden-servicio',
+            [OrdenServicioController::class, 'storeDesdeProforma']
+        )
+            ->whereNumber('proforma')
+            ->middleware('permiso:ordenes_servicio.crear')
+            ->name('ordenes-servicio.desde-proforma');
 
         Route::prefix('admin')->name('admin.')->group(function () {
 
@@ -111,6 +163,15 @@ Route::middleware('auth')->group(function () {
 
             Route::middleware('permiso:auditoria.ver')->group(function () {
                 Route::get('/auditoria', [AuditoriaController::class, 'index'])->name('auditoria.index');
+            });
+
+            Route::middleware('permiso:parametros_proforma.ver')->group(function () {
+                Route::get('/parametros-proforma', [ParametroProformaController::class, 'index'])
+                    ->name('parametros-proforma.index');
+            });
+            Route::middleware('permiso:parametros_proforma.editar')->group(function () {
+                Route::put('/parametros-proforma', [ParametroProformaController::class, 'update'])
+                    ->name('parametros-proforma.update');
             });
         });
     });

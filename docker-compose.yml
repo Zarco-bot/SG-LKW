@@ -26,6 +26,7 @@ services:
       # En desarrollo se monta el codigo; en produccion se usa la imagen tal cual.
       - .:/var/www/html
       - /var/www/html/vendor
+      - ./docker/opcache-dev.ini:/usr/local/etc/php/conf.d/zz-opcache-dev.ini:ro
       # bootstrap/cache propio del contenedor (volumen anonimo). Evita que el
       # bind mount comparta con los contenedores el packages.php generado en el
       # host, y que un contenedor use un manifiesto de otro. Ver worker.
@@ -75,6 +76,7 @@ services:
     volumes:
       - .:/var/www/html
       - /var/www/html/vendor
+      - ./docker/opcache-dev.ini:/usr/local/etc/php/conf.d/zz-opcache-dev.ini:ro
       # CLAVE del arreglo del worker: bootstrap/cache propio (volumen anonimo),
       # inicializado desde la imagen (construida con --no-dev). Asi el worker NO
       # lee el packages.php que la app genera en el host CON dependencias de

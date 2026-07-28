@@ -26,6 +26,26 @@ class Sucursal extends Model
         return $this->hasMany(User::class, 'sucursal_id');
     }
 
+    public function clientes()
+    {
+        return $this->hasMany(Cliente::class);
+    }
+
+    public function vehiculos()
+    {
+        return $this->hasMany(Vehiculo::class);
+    }
+
+    public function proformas()
+    {
+        return $this->hasMany(Proforma::class);
+    }
+
+    public function ordenesServicio()
+    {
+        return $this->hasMany(OrdenServicio::class);
+    }
+
     public function scopeActivas($query)
     {
         return $query->where('activo', true);

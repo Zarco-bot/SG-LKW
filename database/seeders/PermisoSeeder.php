@@ -6,10 +6,8 @@ use App\Models\Permiso;
 use Illuminate\Database\Seeder;
 
 /**
- * Catalogo de permisos de la FASE 0. Solo cubre los modulos que EXISTEN en
- * esta fase (panel base y administracion). Los modulos de fases posteriores
- * (taller, proformas, almacen, caja, RRHH operativo, reportes...) agregaran
- * sus permisos cuando se construyan; el modelo no requiere reprogramar.
+ * Catálogo de permisos de la plataforma y del primer recorrido funcional de
+ * proformas de la Fase 1.
  */
 class PermisoSeeder extends Seeder
 {
@@ -20,6 +18,9 @@ class PermisoSeeder extends Seeder
         'roles' => ['Roles y permisos',           ['ver', 'crear', 'editar']],
         'sucursales' => ['Sucursales',                 ['ver', 'editar']],
         'auditoria' => ['Bitacora de auditoria',      ['ver']],
+        'proformas' => ['Proformas de servicio',       ['ver', 'crear', 'editar', 'aceptar', 'anular', 'eliminar']],
+        'ordenes_servicio' => ['Ordenes de servicio', ['ver', 'crear', 'editar', 'cerrar', 'reabrir', 'anular']],
+        'parametros_proforma' => ['Parametros globales de proforma', ['ver', 'editar']],
         // Privilegios especiales que NO se otorgan con el comodin usuarios.*:
         // otorgar_nacional permite conceder alcance nacional a otros usuarios.
         // Por defecto solo lo tiene el superadministrador; LKW puede concederlo
@@ -33,6 +34,11 @@ class PermisoSeeder extends Seeder
         'editar' => 'Modificar',
         'desactivar' => 'Activar/Desactivar',
         'resetear_password' => 'Restablecer contrasena',
+        'aceptar' => 'Registrar aceptación',
+        'anular' => 'Anular',
+        'eliminar' => 'Eliminar borradores',
+        'cerrar' => 'Cerrar',
+        'reabrir' => 'Reabrir',
         'otorgar_nacional' => 'Otorgar alcance nacional',
     ];
 

@@ -34,9 +34,7 @@ class ProcesarArchivoImportacion implements ShouldQueue
 
     public int $backoff = 10;
 
-    public function __construct(public int $loteId)
-    {
-    }
+    public function __construct(public int $loteId) {}
 
     public function handle(): void
     {

@@ -20,10 +20,10 @@ class RolSeeder extends Seeder
     /** slug => [nombre, alcance, es_sistema, activo, permisos] ('TODOS'|'modulo.*'|slug) */
     public const PERFILES = [
         'superadmin' => ['Superadministrador',              'nacional', true,  true,  ['TODOS']],
-        'gerente_general' => ['Gerente General',                 'nacional', false, true,  ['panel.ver', 'usuarios.ver', 'roles.ver', 'sucursales.ver', 'auditoria.ver']],
+        'gerente_general' => ['Gerente General',                 'nacional', false, true,  ['panel.ver', 'usuarios.ver', 'roles.ver', 'sucursales.ver', 'auditoria.ver', 'proformas.*', 'ordenes_servicio.*', 'parametros_proforma.*']],
         'gerente_servicios' => ['Gerente de Servicios',            'nacional', false, true,  ['panel.ver', 'usuarios.ver']],
         'jefe_administrativo' => ['Jefe Administrativo Nacional',    'nacional', false, true,  ['panel.ver', 'usuarios.*', 'sucursales.ver', 'auditoria.ver']],
-        'jefe_taller' => ['Jefe de Taller',                  'sucursal', false, true,  ['panel.ver']],
+        'jefe_taller' => ['Jefe de Taller',                  'sucursal', false, true,  ['panel.ver', 'proformas.*', 'ordenes_servicio.*']],
         'tecnico' => ['Tecnico',                         'sucursal', false, true,  ['panel.ver']],
         'asistente_comercial' => ['Asistente Administrativa Comercial', 'sucursal', false, true, ['panel.ver']],
         'ventas_repuestos' => ['Ejecutivo de Ventas de Repuestos', 'sucursal', false, true, ['panel.ver']],
@@ -56,6 +56,18 @@ class RolSeeder extends Seeder
             if ($rol->wasRecentlyCreated || $rol->permisos()->count() === 0) {
                 $rol->permisos()->sync($this->resolver($permisos, $todos));
             }
+        }
+
+        // Agrega de forma idempotente los permisos del nuevo módulo incluso
+        // cuando el rol ya tenía personalizaciones de la Fase 0. No se quita
+        // ningún permiso configurado por LKW.
+        $asignacionesFase1 = [
+            'gerente_general' => ['proformas.*', 'ordenes_servicio.*', 'parametros_proforma.*'],
+            'jefe_taller' => ['proformas.*', 'ordenes_servicio.*'],
+        ];
+        foreach ($asignacionesFase1 as $rolSlug => $permisos) {
+            Rol::where('slug', $rolSlug)->first()?->permisos()
+                ->syncWithoutDetaching($this->resolver($permisos, $todos));
         }
     }
 

@@ -1,0 +1,1959 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SG-LKW · Prototipo de interfaz · v2</title>
+<style>
+/* ============================================================================
+   SG-LKW · PROTOTIPO DE INTERFAZ — v2
+   Prototipo estatico. No toca Blade, CSS de produccion, controladores ni pruebas.
+   Cambio principal de la v2: jerarquia de superficies. El blanco deja de ser el
+   fondo dominante y queda reservado a lo que se puede escribir.
+   ============================================================================ */
+
+:root{
+  /* --- Superficies: cuatro niveles, no mas --- */
+  --fondo:#E8EDF2;      /* 1 · fondo general de la aplicacion    */
+  --sup:#F3F6F8;        /* 2 · superficie de seccion y panel     */
+  --sup-2:#FAFBFC;      /* 3 · zona editable / cuerpo de tabla   */
+  --blanco:#FFFFFF;     /* 4 · solo campos donde se escribe      */
+  --cab:#E8EFF5;        /* cabecera de seccion y barra inferior  */
+  --bloq:#EEF1F4;       /* dato bloqueado / heredado             */
+
+  --bd:#B8C5D1;         /* borde principal      */
+  --bd-2:#D3DCE4;       /* division interna     */
+  --bd-3:#9FB0C0;       /* borde de enfasis     */
+
+  /* --- Azul LKW refinado (sin cambios respecto de la v1) --- */
+  --az-900:#0C2B4E; --az-800:#123A66; --az-700:#17497E;
+  --az-600:#1D5A99; --az-500:#2A6FB5; --az-200:#B8D2EA; --az-50:#EAF1F8;
+
+  /* --- Texto: gris azulado, misma temperatura que las superficies --- */
+  --n-900:#141C24; --n-800:#28323C; --n-700:#3D4954; --n-600:#54616D;
+  --n-500:#6F7C89; --n-400:#94A1AE;
+
+  /* --- Estados --- */
+  --ok:#1B7048;   --ok-bg:#E4F0E9;  --ok-bd:#AECFBE;
+  --at:#8A5A05;   --at-bg:#FBF1DF;  --at-bd:#E4C894;   /* ambar: interno o requiere atencion */
+  --no:#A8291F;   --no-bg:#FBEEEC;  --no-bd:#E9C3BD;
+  --nt:#55626E;   --nt-bg:#E7ECF1;  --nt-bd:#CFD8E0;
+
+  --sb:216px;           /* ancho del menu lateral */
+  --r:4px; --r-lg:6px;
+  --sans:'Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;
+  --display:'Segoe UI Variable Display','Segoe UI Semibold','Segoe UI',system-ui,sans-serif;
+  --mono:'Cascadia Mono','Consolas','SF Mono',ui-monospace,monospace;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--fondo); color:var(--n-800);
+  font-family:var(--sans); font-size:13.5px; line-height:1.45;
+  -webkit-font-smoothing:antialiased; font-variant-numeric:tabular-nums;
+}
+h1,h2,h3,h4{margin:0;font-family:var(--display);font-weight:600;letter-spacing:-.01em}
+a{color:var(--az-600);text-decoration:none}
+button{font:inherit}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.push{margin-left:auto}
+.micro{
+  font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--n-500);display:block;line-height:1.3;
+}
+/* Foco visible unico para todo lo interactivo */
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{
+  outline:2px solid var(--az-600);outline-offset:1px;border-radius:2px;
+}
+
+/* ---------------------------------------------------------------- ESTRUCTURA */
+.lay{display:grid;grid-template-columns:var(--sb) 1fr;min-height:100vh}
+
+.sidebar{background:var(--az-900);color:#C9D8E6;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.marca{display:flex;align-items:center;gap:9px;padding:13px 15px;border-bottom:1px solid rgba(255,255,255,.1)}
+.marca .cubo{width:27px;height:27px;display:grid;place-items:center;border:1.5px solid #6E9BC7;color:#fff;
+  font:800 11.5px/1 var(--display);letter-spacing:-.03em;font-style:italic}
+.marca b{color:#fff;font:600 13.5px var(--display)}
+.marca small{display:block;font-size:10px;color:#8FA9C2;letter-spacing:.06em;text-transform:uppercase}
+.snav{padding:8px 0;flex:1;overflow-y:auto}
+.sgrupo{padding:12px 15px 4px;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#6D89A5}
+.snav a,.snav span.off{display:flex;align-items:center;gap:9px;padding:6px 15px;color:#C4D4E3;font-size:12.5px;
+  border-left:2px solid transparent;cursor:pointer}
+.snav a:hover{background:rgba(255,255,255,.06);color:#fff}
+.snav a.on{background:rgba(255,255,255,.09);color:#fff;border-left-color:#4E90D0;font-weight:600}
+.snav span.off{color:#5D7690;cursor:default}
+.snav .pt{width:15px;height:15px;flex:none;opacity:.85}
+.spie{padding:9px 15px;border-top:1px solid rgba(255,255,255,.1);font-size:11.5px;color:#8FA9C2}
+
+.col{display:flex;flex-direction:column;min-width:0}
+.topbar{height:44px;background:var(--sup);border-bottom:1px solid var(--bd);display:flex;align-items:center;
+  gap:10px;padding:0 16px;position:sticky;top:0;z-index:60}
+.crumb{color:var(--n-600);font-size:12.5px}
+.crumb b{font-family:var(--mono);font-weight:600;color:var(--n-800)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:27px;padding:0 10px;border:1px solid var(--bd);
+  border-radius:var(--r);background:var(--sup-2);font-size:12.5px;color:var(--n-700);cursor:pointer}
+.chip:hover{background:#fff;border-color:var(--bd-3)}
+.chip[aria-pressed="true"]{background:var(--az-50);border-color:var(--az-200);color:var(--az-800)}
+
+.pantalla{display:none;padding:16px 18px 34px}
+.pantalla.viva{display:block}
+#p-proforma.viva{padding-bottom:104px}   /* la barra inferior nunca tapa contenido */
+.ancho{max-width:1420px;margin:0 auto}
+
+/* ---------------------------------------------------------------- BOTONES */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 12px;
+  border:1px solid transparent;border-radius:var(--r);font-size:12.5px;font-weight:600;cursor:pointer;
+  background:transparent;line-height:1;white-space:nowrap}
+.b-pri{background:var(--az-600);border-color:var(--az-600);color:#fff}
+.b-pri:hover:not([disabled]){background:var(--az-700);border-color:var(--az-700)}
+.b-sec{border-color:var(--bd);color:var(--n-700);background:var(--sup-2)}
+.b-sec:hover{background:#fff;border-color:var(--bd-3)}
+.b-fan{background:none;border-color:transparent;color:var(--n-600)}
+.b-fan:hover{background:var(--cab);color:var(--n-900)}
+.b-sm{height:25px;padding:0 9px;font-size:12px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+
+/* ---------------------------------------------------------------- ESTADOS */
+.et{display:inline-flex;align-items:center;gap:5px;height:19px;padding:0 8px;border-radius:3px;font-size:10.5px;
+  font-weight:700;letter-spacing:.05em;text-transform:uppercase;border:1px solid transparent;white-space:nowrap}
+.et::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
+.et-plano::before{display:none}
+.et-ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-bd)}
+.et-at{color:var(--at);background:var(--at-bg);border-color:var(--at-bd)}
+.et-no{color:var(--no);background:var(--no-bg);border-color:var(--no-bd)}
+.et-nt{color:var(--nt);background:var(--nt-bg);border-color:var(--nt-bd)}
+.et-az{color:var(--az-700);background:var(--az-50);border-color:var(--az-200)}
+
+/* ---------------------------------------------------------------- PANELES */
+.panel{background:var(--sup);border:1px solid var(--bd);border-radius:var(--r-lg)}
+.panel+.panel{margin-top:12px}
+.p-cab{display:flex;align-items:center;gap:10px;padding:9px 13px;background:var(--cab);
+  border-bottom:1px solid var(--bd);border-radius:var(--r-lg) var(--r-lg) 0 0}
+.p-cab h2{font-size:13.5px}
+.p-cab p{margin:1px 0 0;font-size:12px;color:var(--n-600)}
+.p-cue{padding:13px}
+.p-cue.pegado{padding:0;background:var(--sup-2);border-radius:0 0 var(--r-lg) var(--r-lg)}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.dos>.panel+.panel{margin-top:0}
+
+.ficha{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:11px 16px;margin:0}
+.ficha dt{font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--n-500)}
+.ficha dd{margin:1px 0 0;font-size:13.5px;color:var(--n-800);overflow-wrap:anywhere}
+.ficha .ancho2{grid-column:1/-1}
+.ficha.bloqueada{background:var(--bloq);border:1px solid var(--bd-2);border-radius:var(--r);padding:11px 13px}
+
+/* ---------------------------------------------------------------- TABLAS DE CONSULTA */
+.scrollx{overflow-x:auto}
+.tabla{width:100%;border-collapse:collapse;font-size:13px;background:var(--sup-2)}
+.tabla thead th{position:sticky;top:44px;z-index:5;background:var(--cab);font-size:10.5px;font-weight:700;
+  letter-spacing:.07em;text-transform:uppercase;color:var(--n-600);text-align:left;padding:7px 10px;
+  border-bottom:1px solid var(--bd);white-space:nowrap}
+.tabla tbody td{padding:8px 10px;border-bottom:1px solid var(--bd-2);vertical-align:middle}
+.tabla tbody tr:last-child td{border-bottom:0}
+.tabla tbody tr:hover{background:#fff}
+.tabla .num,.tabla th.num{text-align:right}
+.tabla tr.fila-bloq td{background:var(--bloq);color:var(--n-600)}
+.tabla tr.fila-pend td{background:var(--at-bg)}
+.tabla tr.fila-rech td{background:var(--no-bg);color:var(--n-500)}
+.ref{font-family:var(--mono);font-size:12.5px;font-weight:600;color:var(--az-700)}
+
+/* ============================================================================
+   PROFORMA · MODO TRABAJO
+   ============================================================================ */
+.pf{display:grid;grid-template-columns:190px minmax(0,1fr);gap:14px;align-items:start}
+
+/* --- Cabecera del documento, fija --- */
+.pf-jefe{position:sticky;top:44px;z-index:50;background:var(--cab);border:1px solid var(--bd);
+  border-radius:var(--r-lg);padding:10px 13px;margin-bottom:12px}
+.pf-jefe-fila{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.pf-jefe h1{font-size:16.5px;font-family:var(--mono);letter-spacing:-.02em}
+.pf-jefe .ruta{font-size:12px;color:var(--n-600)}
+.pf-ident{display:flex;margin-top:8px;border-top:1px solid var(--bd-2);padding-top:8px;flex-wrap:wrap}
+.pf-ident>div{padding-right:20px;margin-right:20px;border-right:1px solid var(--bd-2);min-width:0}
+.pf-ident>div:last-child{border-right:0;margin-right:0;padding-right:0}
+.pf-ident strong{display:block;font-size:12.5px;font-weight:600;color:var(--n-800);margin-top:1px}
+.pf-ident small{font-size:11.5px;color:var(--n-600)}
+
+.conmuta{display:inline-flex;border:1px solid var(--bd-3);border-radius:var(--r);overflow:hidden;background:var(--sup-2)}
+.conmuta button{height:27px;padding:0 11px;border:0;background:transparent;color:var(--n-600);font-size:12px;
+  font-weight:600;cursor:pointer}
+.conmuta button+button{border-left:1px solid var(--bd-2)}
+.conmuta button[aria-pressed="true"]{background:var(--az-600);color:#fff}
+
+/* --- Aviso de validacion --- */
+.aviso-err{display:flex;align-items:center;gap:10px;background:var(--no-bg);border:1px solid var(--no-bd);
+  border-radius:var(--r-lg);padding:9px 13px;margin-bottom:12px;color:var(--no);font-size:12.5px}
+.aviso-err b{font-weight:700}
+.aviso-err .btn{margin-left:auto;border-color:var(--no-bd);color:var(--no);background:#fff}
+
+/* --- Indice lateral --- */
+.pf-indice{position:sticky;top:152px;background:var(--sup);border:1px solid var(--bd);border-radius:var(--r-lg);
+  padding:9px 0 4px}
+.pf-indice>.micro{padding:0 11px 6px}
+.pf-indice a{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:5px 11px;
+  border-left:2px solid transparent;color:var(--n-600);font-size:12.5px;cursor:pointer}
+.pf-indice a:hover{background:var(--cab);color:var(--n-900)}
+.pf-indice a.on{border-left-color:var(--az-600);color:var(--az-800);font-weight:600;background:var(--az-50)}
+.pf-indice b{font-size:12px;font-weight:600;color:var(--n-700);white-space:nowrap}
+.pf-indice a.cero b{color:var(--n-400);font-weight:400}
+.pf-indice a.tiene-err{color:var(--no);font-weight:600}
+.pf-indice a.tiene-err::after{content:'';width:6px;height:6px;border-radius:50%;background:var(--no);flex:none;align-self:center}
+.pf-indice hr{border:0;border-top:1px solid var(--bd-2);margin:7px 0}
+.pf-indice .pie-indice{padding:8px 11px 4px;border-top:1px solid var(--bd-2);margin-top:6px}
+
+/* --- Indice horizontal, para pantallas angostas --- */
+.pf-indice-bar{display:none;position:sticky;top:150px;z-index:45;gap:6px;padding:7px 9px;margin-bottom:10px;
+  background:var(--sup);border:1px solid var(--bd);border-radius:var(--r-lg);overflow-x:auto;align-items:center}
+.pf-indice-bar .ib{display:inline-flex;align-items:baseline;gap:6px;padding:4px 9px;border:1px solid var(--bd-2);
+  border-radius:var(--r);background:var(--sup-2);color:var(--n-700);font-size:12px;white-space:nowrap;cursor:pointer}
+.pf-indice-bar .ib:hover{background:#fff;border-color:var(--bd-3)}
+.pf-indice-bar .ib[aria-current="true"]{background:var(--az-50);border-color:var(--az-200);color:var(--az-800);font-weight:600}
+.pf-indice-bar .ib b{font-variant-numeric:tabular-nums}
+.pf-indice-bar .ib.tiene-err{border-color:var(--no-bd);background:var(--no-bg);color:var(--no)}
+
+/* --- Bloque continuo de secciones: una sola pieza, no tarjetas sueltas --- */
+.bloque{background:var(--sup);border:1px solid var(--bd);border-radius:var(--r-lg);overflow:hidden}
+.bloque+.bloque{margin-top:12px}
+.bloque-tit{display:flex;align-items:center;gap:9px;padding:7px 12px;background:var(--cab);
+  border-bottom:1px solid var(--bd)}
+.bloque-tit .micro{letter-spacing:.1em}
+
+.sec{border-bottom:1px solid var(--bd);scroll-margin-top:176px}
+.items tbody tr{scroll-margin-top:196px;scroll-margin-bottom:112px}
+.items tbody tr.resaltada td{box-shadow:inset 0 0 0 2px var(--az-600)}
+.sec:last-child{border-bottom:0}
+.sec>summary{display:flex;align-items:center;gap:9px;padding:8px 12px;cursor:pointer;list-style:none;
+  background:var(--cab)}
+.sec>summary::-webkit-details-marker{display:none}
+.sec>summary:hover{background:#DFE9F2}
+.sec .flecha{width:8px;height:8px;border-right:1.5px solid var(--n-500);border-bottom:1.5px solid var(--n-500);
+  transform:rotate(-45deg);transition:transform .15s;flex:none;margin-left:2px}
+.sec[open] .flecha{transform:rotate(45deg)}
+.sec h3{font-size:13px;font-weight:600}
+.sec .cuenta{font-size:11px;font-weight:600;color:var(--n-600);background:var(--sup);border:1px solid var(--bd-2);
+  border-radius:20px;padding:0 7px}
+.sec .subtotal{margin-left:auto;font-size:13.5px;font-weight:600;color:var(--n-800);white-space:nowrap}
+.sec .subtotal small{font-size:11px;color:var(--n-600);font-weight:400;margin-right:3px}
+.sec.err>summary{background:var(--no-bg);box-shadow:inset 3px 0 0 var(--no)}
+.sec-cuerpo{background:var(--sup-2);border-top:1px solid var(--bd-2)}
+
+/* --- Rejilla de captura --- */
+.items{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;min-width:100%}
+.items th{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--n-600);
+  text-align:left;padding:6px 8px;background:var(--sup);border-bottom:1px solid var(--bd);white-space:nowrap;
+  position:sticky;z-index:3}
+.items th.num{text-align:right}
+.items td{border-bottom:1px solid var(--bd-2);padding:0;vertical-align:middle;background:var(--sup-2)}
+.items tr:last-child td{border-bottom:0}
+
+/* El blanco marca lo que se puede escribir */
+.items .celda{width:100%;height:31px;border:0;background:var(--blanco);padding:0 8px;font:inherit;
+  color:var(--n-800);box-shadow:inset 0 0 0 1px var(--bd-2)}
+.items .celda:hover{box-shadow:inset 0 0 0 1px var(--bd-3)}
+.items .celda:focus{outline:none;box-shadow:inset 0 0 0 2px var(--az-600);background:#fff}
+.items .celda.num{text-align:right;font-variant-numeric:tabular-nums}
+.items .celda.mal{box-shadow:inset 0 0 0 2px var(--no);background:#FFF9F8}
+.items td.tiene-msg{position:relative}
+.msg-err{display:block;padding:2px 8px 5px;font-size:11.5px;color:var(--no);background:var(--no-bg)}
+
+.items .i-n{width:30px;text-align:center;color:var(--n-500);font-size:11.5px;padding:0 4px}
+.items .total-celda{padding:0 10px;font-weight:600;text-align:right;font-variant-numeric:tabular-nums;
+  background:var(--bloq);color:var(--n-800);white-space:nowrap}
+.items .quitar{width:22px;height:22px;border:1px solid transparent;border-radius:3px;background:transparent;
+  color:var(--n-400);cursor:pointer;line-height:1;font-size:15px}
+.items tr:hover .quitar{color:var(--n-600);border-color:var(--bd-2);background:var(--sup)}
+.items .quitar:hover{background:var(--no-bg);color:var(--no);border-color:var(--no-bd)}
+.mas-fila{display:flex;align-items:center;gap:6px;width:100%;padding:7px 12px;border:0;
+  border-top:1px dashed var(--bd);background:var(--sup);color:var(--az-700);font-size:12.5px;font-weight:600;
+  cursor:pointer;text-align:left}
+.mas-fila:hover{background:var(--az-50)}
+
+/* Anchos y columnas fijadas al hacer scroll horizontal */
+.c-n{width:30px;position:sticky;left:0;z-index:2}
+.c-desc{min-width:230px;position:sticky;left:30px;z-index:2;box-shadow:1px 0 0 var(--bd-2)}
+.c-cod{width:104px}.c-prov{width:150px}
+.c-cant{width:76px}.c-pu{width:104px}
+.c-tot{width:110px;position:sticky;right:190px;z-index:2;box-shadow:-1px 0 0 var(--bd-2)}
+.c-dec{width:156px;position:sticky;right:34px;z-index:2}
+.c-x{width:34px;position:sticky;right:0;z-index:2;text-align:center}
+th.c-n,th.c-desc,th.c-tot,th.c-dec,th.c-x{z-index:4}
+
+/* Fila heredada */
+.heredada td{background:var(--bloq);color:var(--n-600)}
+.heredada .celda{background:transparent;box-shadow:none}
+.heredada .total-celda{background:#E5EAEF;color:var(--n-600)}
+.candado{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--n-600)}
+.candado svg{width:11px;height:11px}
+.origen{font-family:var(--mono);font-size:11px;color:var(--n-600);padding:0 8px}
+
+/* Decision por trabajo */
+.dec-caja{display:flex;align-items:center;gap:6px;padding:0 8px}
+.decide{display:inline-flex;border:1px solid var(--bd-3);border-radius:3px;overflow:hidden;background:var(--blanco)}
+.decide button{height:23px;padding:0 9px;border:0;background:transparent;color:var(--n-600);font-size:11.5px;
+  font-weight:700;cursor:pointer}
+.decide button+button{border-left:1px solid var(--bd-2)}
+.decide button:hover{background:var(--cab)}
+.decide button.si[aria-pressed="true"]{background:var(--ok);color:#fff}
+.decide button.no[aria-pressed="true"]{background:var(--no);color:#fff}
+.dec-txt{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--at)}
+tr.dec-si .dec-txt{color:var(--ok)}
+tr.dec-no .dec-txt{color:var(--no)}
+tr.dec-si td{background:var(--sup-2)}
+tr.dec-pend td{background:var(--at-bg)}
+tr.dec-pend .total-celda{background:#F5E7CE}
+tr.dec-no td{background:var(--no-bg)}
+tr.dec-no .celda{background:transparent;box-shadow:inset 0 0 0 1px var(--no-bd);text-decoration:line-through;color:var(--n-500)}
+tr.dec-no .total-celda{background:#F6E2DE;color:var(--n-500);text-decoration:line-through}
+
+/* Datos internos */
+.interno-barra{display:flex;align-items:center;gap:9px;padding:7px 12px;background:var(--at-bg);
+  border-bottom:1px solid var(--at-bd);color:var(--at);font-size:12px}
+.interno-barra b{font-weight:700}
+body:not(.ver-interno) .interno,body.doc .interno{display:none!important}
+.items th.interno{background:#F1DFBE;color:#6E4703}
+.items td.interno{background:var(--at-bg)}
+.items td.interno .celda{background:#FFFCF6;box-shadow:inset 0 0 0 1px var(--at-bd)}
+.items td.interno.calc{padding:0 8px;text-align:right;font-weight:600}
+.sw{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--n-700);cursor:pointer}
+.sw input{position:absolute;opacity:0;width:0;height:0}
+.sw .pista{width:32px;height:18px;border-radius:10px;background:var(--nt-bg);border:1px solid var(--bd-3);
+  position:relative;flex:none;transition:background .15s}
+.sw .pista::after{content:'';position:absolute;top:1px;left:1px;width:14px;height:14px;border-radius:50%;
+  background:#fff;border:1px solid var(--bd-3);transition:transform .15s}
+.sw input:checked+.pista{background:var(--at);border-color:var(--at)}
+.sw input:checked+.pista::after{transform:translateX(14px);border-color:var(--at)}
+.sw input:focus-visible+.pista{outline:2px solid var(--az-600);outline-offset:2px}
+
+/* Resumen */
+.resumen{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;padding:13px;background:var(--sup-2)}
+.cuenta-linea{display:flex;justify-content:space-between;gap:14px;padding:6px 0;font-size:13px;
+  border-bottom:1px dotted var(--bd-2)}
+.cuenta-linea span{color:var(--n-600)}
+.cuenta-linea b{font-weight:600;font-variant-numeric:tabular-nums}
+.cuenta-total{display:flex;justify-content:space-between;align-items:baseline;gap:14px;margin-top:8px;
+  padding-top:9px;border-top:2px solid var(--n-800)}
+.cuenta-total b{font-size:21px;font-family:var(--display);font-weight:600;font-variant-numeric:tabular-nums}
+.caja-interna{border:1px solid var(--at-bd);background:var(--at-bg);border-radius:var(--r);padding:10px 12px}
+
+/* --- Barra inferior fija --- */
+.pie-fijo{position:fixed;left:var(--sb);right:0;bottom:0;z-index:55;background:var(--cab);
+  border-top:2px solid var(--bd-3);display:flex;align-items:center;gap:0;padding:8px 18px;flex-wrap:wrap;
+  row-gap:8px;box-shadow:0 -2px 0 rgba(184,197,209,.35)}
+.pie-fijo .bloque-n{padding-right:18px;margin-right:18px;border-right:1px solid var(--bd);white-space:nowrap}
+.pie-fijo .bloque-n b{display:block;font-size:14.5px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:1px}
+.pie-fijo .destacado{background:var(--sup-2);border:1px solid var(--bd);border-radius:var(--r);
+  padding:3px 14px 4px;margin-right:18px}
+.pie-fijo .destacado b{font-size:19px;font-family:var(--display);color:var(--az-800)}
+.pie-fijo .acepta b{color:var(--ok)}
+.pie-fijo .pend b{color:var(--at)}
+.pie-fijo .acciones{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.aviso-dec{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--at);font-weight:600;
+  background:var(--at-bg);border:1px solid var(--at-bd);border-radius:var(--r);padding:4px 9px}
+.aviso-dec.listo{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-bd)}
+.aviso-dec .ir{border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer;font-weight:700;padding:0}
+
+/* ============================================================================
+   PROFORMA · VISTA DOCUMENTO (aproximada)
+   ============================================================================ */
+#modo-doc{display:none}
+body.doc #modo-app{display:none}
+body.doc #modo-doc{display:block}
+body.doc .pie-fijo{display:none}
+body.doc #p-proforma.viva{padding-bottom:34px}
+
+.aviso-doc{display:flex;align-items:flex-start;gap:10px;background:var(--at-bg);border:1px solid var(--at-bd);
+  border-radius:var(--r-lg);padding:10px 13px;margin-bottom:12px;color:var(--at);font-size:12.5px}
+.aviso-doc b{font-weight:700}
+.hoja{background:#fff;border:1px solid var(--bd-3);padding:20px 22px 26px;font-family:Arial,Helvetica,sans-serif;
+  font-size:12.5px;color:#0D1822;max-width:1140px;margin:0 auto}
+.hoja h2{text-align:center;color:#2F5C8F;text-decoration:underline;font:400 26px/1.1 Arial;margin-top:20px}
+.h-marca{display:grid;grid-template-columns:250px 1fr 360px;gap:16px;align-items:start;margin-bottom:12px}
+.h-slot{border:1px dashed #A9B6C3;background:#F7F9FB;padding:10px;text-align:center;color:#5A6672}
+.h-slot b{display:block;font:700 12px Arial;color:#3D4954;margin-top:3px}
+.h-slot small{display:block;font-size:10.5px;margin-top:2px;color:#6F7C89}
+.h-slot.alto{min-height:96px;display:flex;flex-direction:column;justify-content:center}
+.h-meta{display:grid;grid-template-columns:52px 96px 62px 1fr;border:1px solid #101820;font-size:12px}
+.h-meta span{display:flex;align-items:center;justify-content:center;padding:4px;font-weight:700;background:#F2F5F7;
+  border-right:1px solid #101820}
+.h-meta i{display:flex;align-items:center;justify-content:center;padding:4px;font-style:normal;font-weight:700;
+  border-right:1px solid #101820}
+.h-meta i:nth-child(4){border-right:0}
+.h-meta i:last-child{border-right:0}
+.h-meta .l2{border-top:1px solid #101820}
+.h-caja{border:1px solid #101820;margin-bottom:11px}
+.h-cli{display:grid;grid-template-columns:146px 1fr 88px 210px}
+.h-cli>*{border-right:1px solid #101820;border-bottom:1px solid #101820;padding:4px 6px;min-height:25px;
+  display:flex;align-items:center}
+.h-cli>*:nth-child(4n){border-right:0}
+.h-cli>*:nth-last-child(-n+4){border-bottom:0}
+.h-cli label{background:#F2F5F7;font-size:12.5px}
+.h-cli em{font-style:normal;justify-content:center;font-weight:600}
+.h-veh{display:grid;grid-template-columns:1.05fr .95fr;gap:12px;margin-bottom:11px}
+.h-veh h3{text-align:center;font:500 12.5px Arial;padding:4px;border-bottom:1px solid #101820;background:#F2F5F7}
+.h-vg{display:grid;grid-template-columns:114px 1fr 70px 1fr}
+.h-ig{display:grid;grid-template-columns:108px 1fr}
+.h-vg>*,.h-ig>*{border-right:1px solid #101820;border-bottom:1px solid #101820;padding:3px 6px;min-height:24px;
+  display:flex;align-items:center;font-size:12px}
+.h-vg>*:nth-child(4n),.h-ig>*:nth-child(2n){border-right:0}
+.h-vg>*:nth-last-child(-n+4),.h-ig>*:nth-last-child(-n+2){border-bottom:0}
+.h-vg label,.h-ig label{background:#F2F5F7}
+.h-vg em,.h-ig em{font-style:normal;font-weight:700}
+.h-tab{width:100%;border-collapse:collapse;font-size:12px;margin-top:11px}
+.h-tab th,.h-tab td{border:1px solid #101820;padding:4px 6px;height:25px}
+.h-tab thead th{background:#CBDDEF;font-weight:800;text-align:center;line-height:1.15;font-size:11.5px}
+.h-tab tfoot td{background:#EDEFF1;font-weight:800;color:#06439A;text-align:right}
+.h-tab .n{text-align:right;font-variant-numeric:tabular-nums}
+.h-tab .c{text-align:center}
+.h-tab tr.her td{color:#5A6672;background:#F4F6F8}
+.h-tab tr.rech td{background:#FBF3F1;color:#7D6C68;text-decoration:line-through}
+.h-total{display:grid;grid-template-columns:1fr 54px 190px;border:1px solid #101820;background:#EDEFF1;
+  font:800 16px Arial;margin-top:12px}
+.h-total>*{padding:8px 12px}
+.h-total b{border-left:1px solid #101820;text-align:center}
+.h-total i{border-left:1px solid #101820;text-align:right;font-style:normal;font-variant-numeric:tabular-nums}
+.h-pie{text-align:center;margin-top:34px;font-size:13px}
+.h-pie .val{display:inline-block;background:#E4E8EB;padding:4px 26px;font-weight:800;margin:4px 0 12px}
+.h-firma{display:grid;grid-template-columns:1fr 1fr;gap:56px;margin-top:48px}
+.h-firma div{border-top:1px solid #101820;padding-top:5px;text-align:center;font-size:11.5px}
+
+/* ============================================================================
+   ORDEN DE SERVICIO · LISTADO · PORTADA
+   ============================================================================ */
+.os-cab{display:flex;align-items:flex-start;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+.os-cab h1{font-size:20px;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.os-cab .ruta{font-size:12.5px;color:var(--n-600);margin-top:3px}
+.os-cab .acc{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+.tira{display:grid;grid-template-columns:repeat(4,1fr);background:var(--sup);border:1px solid var(--bd);
+  border-radius:var(--r-lg);overflow:hidden;margin-bottom:12px}
+.tira>div{padding:10px 13px;border-right:1px solid var(--bd-2)}
+.tira>div:last-child{border-right:0}
+.tira strong{display:block;font-size:14px;font-weight:600;margin-top:2px;color:var(--n-900)}
+.tira small{font-size:11.5px;color:var(--n-600)}
+.tira .accion{background:var(--az-50);box-shadow:inset 3px 0 0 var(--az-600)}
+.tira .accion strong{color:var(--az-800)}
+
+.cifras{display:grid;grid-template-columns:repeat(5,1fr);background:var(--sup);border:1px solid var(--bd);
+  border-radius:var(--r-lg);overflow:hidden;margin-bottom:12px}
+.cifras>div{padding:10px 13px;border-right:1px solid var(--bd-2)}
+.cifras>div:last-child{border-right:0}
+.cifras b{display:block;font-size:16.5px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:3px;
+  font-family:var(--display)}
+.cifras .int{background:var(--at-bg)}
+.cifras .int b{color:var(--at)}
+.cifras .int small{color:#7A5210;font-size:11px}
+
+.flujo{display:flex;background:var(--sup);border:1px solid var(--bd);border-radius:var(--r-lg);
+  overflow:hidden;margin-bottom:12px}
+.flujo>div{flex:1;display:flex;align-items:center;gap:9px;padding:9px 13px;color:var(--n-600)}
+.flujo>div+div{border-left:1px solid var(--bd-2)}
+.flujo b{width:21px;height:21px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--nt-bg);
+  border:1px solid var(--bd-2);color:var(--n-600);font-size:11.5px;font-weight:700}
+.flujo strong{display:block;font-size:12.5px;color:var(--n-700)}
+.flujo small{font-size:11px}
+.flujo .listo{background:var(--ok-bg)}
+.flujo .listo b{background:var(--ok);border-color:var(--ok);color:#fff}
+.flujo .listo strong{color:var(--ok)}
+.flujo .curso{background:var(--az-50)}
+.flujo .curso b{background:var(--az-600);border-color:var(--az-600);color:#fff}
+.flujo .curso strong{color:var(--az-800)}
+
+.linea-it{display:flex;align-items:center;gap:13px;padding:11px 13px;border-bottom:1px solid var(--bd-2);
+  position:relative;flex-wrap:wrap}
+.linea-it:last-child{border-bottom:0}
+.linea-it::before{content:'';position:absolute;left:25px;top:0;bottom:0;width:1px;background:var(--bd-2)}
+.linea-it:first-child::before{top:50%}
+.linea-it:last-child::before{bottom:50%}
+.hito{width:24px;height:24px;flex:none;border-radius:50%;display:grid;place-items:center;z-index:1;font-size:12px;
+  font-weight:700;background:var(--ok-bg);color:var(--ok);border:1px solid var(--ok-bd)}
+.linea-it.pend{background:var(--at-bg)}
+.linea-it.pend .hito{background:#fff;color:var(--at);border-color:var(--at-bd)}
+.linea-cuerpo{min-width:210px;flex:1}
+.linea-cuerpo h4{font-size:13.5px;font-family:var(--mono);font-weight:600}
+.linea-meta{font-size:11.5px;color:var(--n-600);margin-top:2px}
+.linea-imp{text-align:right;white-space:nowrap}
+.linea-imp b{display:block;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+
+.filtros{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:11px}
+.busca{display:flex;align-items:center;gap:7px;height:30px;padding:0 10px;background:var(--blanco);
+  border:1px solid var(--bd);border-radius:var(--r);min-width:270px}
+.busca input{border:0;outline:0;background:transparent;font:inherit;width:100%;color:var(--n-800)}
+.busca svg{width:14px;height:14px;color:var(--n-400);flex:none}
+.seg{display:inline-flex;border:1px solid var(--bd);border-radius:var(--r);overflow:hidden;background:var(--sup-2)}
+.seg button{height:30px;padding:0 11px;border:0;background:transparent;color:var(--n-600);font-size:12.5px;
+  font-weight:600;cursor:pointer}
+.seg button+button{border-left:1px solid var(--bd-2)}
+.seg button[aria-pressed="true"]{background:var(--cab);color:var(--n-900)}
+
+/* --- Notas del prototipo --- */
+.nota{border:1px solid var(--az-200);background:var(--az-50);border-radius:var(--r-lg);padding:10px 13px;
+  margin-bottom:12px;font-size:12.5px;color:var(--az-800)}
+.nota b{font-weight:700}
+.nota ul{margin:5px 0 0;padding-left:16px}
+.nota li{margin:2px 0}
+.nota.pendiente{border-color:var(--at-bd);background:var(--at-bg);color:var(--at)}
+body.sin-notas .nota{display:none}
+.solo-lectura{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+
+/* ============================================================================
+   ADAPTACION A LAS PANTALLAS DEL TALLER
+   1920x1080 · 1440x900 · 1366x768
+   ============================================================================ */
+@media (max-width:1500px){
+  .resumen{grid-template-columns:minmax(0,1fr) 290px}
+}
+@media (max-width:1440px){
+  :root{--sb:192px}
+  .pf{grid-template-columns:176px minmax(0,1fr);gap:12px}
+  .pantalla{padding:14px 14px 34px}
+  .cifras{grid-template-columns:repeat(3,1fr)}
+  .cifras>div:nth-child(3n){border-right:0}
+  .cifras>div:nth-child(-n+3){border-bottom:1px solid var(--bd-2)}
+}
+@media (max-width:1240px){
+  /* El indice deja de ser columna y pasa a barra horizontal: nunca desaparece */
+  .pf{grid-template-columns:minmax(0,1fr)}
+  .pf-indice{display:none}
+  .pf-indice-bar{display:flex}
+  .tira{grid-template-columns:repeat(2,1fr)}
+  .tira>div:nth-child(-n+2){border-bottom:1px solid var(--bd-2)}
+  .tira>div:nth-child(2n){border-right:0}
+  .dos{grid-template-columns:1fr}
+  .resumen{grid-template-columns:1fr}
+}
+@media (max-width:1000px){
+  .cifras{grid-template-columns:repeat(2,1fr)}
+  .flujo{flex-wrap:wrap}
+  .flujo>div{flex:1 1 220px}
+}
+/* Pantallas de 768 px de alto: se recorta el cromo, no el contenido */
+@media (max-height:820px){
+  .pf-jefe{padding:8px 12px}
+  .pf-jefe h1{font-size:15.5px}
+  .pf-ident{margin-top:6px;padding-top:6px}
+  .pf-ident>div:nth-child(4){display:none}
+  .pf-indice{top:140px}
+  .pf-indice-bar{top:138px}
+  .nota{padding:8px 12px}
+  .pie-fijo{padding:6px 16px}
+  .pie-fijo .bloque-n b{font-size:13.5px}
+  .pie-fijo .destacado b{font-size:17px}
+  #p-proforma.viva{padding-bottom:92px}
+}
+</style>
+</head>
+<body class="ver-interno">
+<div class="lay">
+
+  <!-- ==================================================== MENU LATERAL -->
+  <aside class="sidebar">
+    <div class="marca">
+      <div class="cubo" aria-hidden="true">LK</div>
+      <div><b>LKW Bolivia</b><small>Gestión de servicio</small></div>
+    </div>
+    <nav class="snav" aria-label="Menú principal">
+      <a data-ir="inicio" tabindex="0"><svg class="pt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 10l9-7 9 7v10a1 1 0 01-1 1h-5v-7H9v7H4a1 1 0 01-1-1z"/></svg> Mi trabajo de hoy</a>
+      <div class="sgrupo">Servicio</div>
+      <a data-ir="listado" tabindex="0"><svg class="pt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h11l5 5v11H4z"/><path d="M8 12h8M8 16h5"/></svg> Proformas</a>
+      <a data-ir="os" tabindex="0"><svg class="pt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 7h11v9H2zM13 10h4l3 3v3h-7z"/><circle cx="6" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg> Órdenes de servicio</a>
+      <div class="sgrupo">Administración</div>
+      <a tabindex="0"><svg class="pt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0112 0M16 11a3 3 0 100-6M18 20a6 6 0 00-3-5.2"/></svg> Usuarios</a>
+      <a tabindex="0"><svg class="pt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/></svg> Roles y permisos</a>
+      <a tabindex="0"><svg class="pt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 21V6l8-3 8 3v15M9 21v-5h6v5"/></svg> Sucursales</a>
+      <a tabindex="0"><svg class="pt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h16M4 12h16M4 18h10"/></svg> Auditoría</a>
+      <div class="sgrupo">Próximas fases</div>
+      <span class="off"><svg class="pt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> Almacén</span>
+      <span class="off"><svg class="pt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> Caja</span>
+      <span class="off"><svg class="pt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> Reportes</span>
+    </nav>
+    <div class="spie">Mauricio Rojas · Jefe de taller</div>
+  </aside>
+
+  <!-- ==================================================== COLUMNA PRINCIPAL -->
+  <div class="col">
+    <header class="topbar">
+      <div class="crumb" id="miga">Órdenes de servicio / <b>OS-2026-000087</b></div>
+      <div class="push"></div>
+      <button class="chip" type="button">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 21V6l8-3 8 3v15"/></svg>
+        Santa Cruz
+        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <button class="chip" type="button">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="3.4"/><path d="M5 20a7 7 0 0114 0"/></svg>
+        Mauricio Rojas
+      </button>
+      <button class="chip" id="btn-notas" type="button" aria-pressed="true">Notas de diseño</button>
+    </header>
+
+<!-- ############################################################ PROFORMA -->
+<section class="pantalla viva" id="p-proforma">
+  <div class="ancho">
+
+  <div class="nota">
+    <b>Proforma · modo trabajo.</b> Cuatro niveles de superficie, no tarjetas sueltas: fondo general
+    <b>#E8EDF2</b> · sección <b>#F3F6F8</b> · zona de tabla <b>#FAFBFC</b> · campo escribible <b>blanco</b>.
+    Las secciones comparten un solo marco con divisiones internas.
+    <ul>
+      <li>Gris <b>#EEF1F4</b> = bloqueado. Ámbar = interno o requiere atención. Rojo suave = rechazado.</li>
+      <li>Con los datos internos ocultos las columnas desaparecen por completo, sin huecos.</li>
+      <li>La vista documento nunca muestra datos internos, aunque el interruptor esté activo.</li>
+    </ul>
+  </div>
+
+  <!-- Validación: el error se anuncia arriba y se puede alcanzar -->
+  <div class="aviso-err" id="aviso-err" role="alert">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.01"/></svg>
+    <span><b>2 campos por corregir</b> en <b>Servicios de terceros</b>. No se puede enviar la proforma hasta completarlos.</span>
+    <button class="btn b-sm" type="button" id="ir-error">Ir al primer error</button>
+  </div>
+
+  <!-- ---------------------------------------------- Cabecera fija del documento -->
+  <div class="pf-jefe">
+    <div class="pf-jefe-fila">
+      <h1>PF-2026-000148</h1>
+      <span class="et et-at">En revisión con el cliente</span>
+      <span class="et et-az et-plano">Parte 2 · Ampliación 2</span>
+      <div class="ruta">de <a data-ir="os">OS-2026-000087</a></div>
+      <div class="push"></div>
+      <div class="conmuta" id="conmuta-modo" role="group" aria-label="Modo de la proforma">
+        <button type="button" data-modo="app" aria-pressed="true">Modo trabajo</button>
+        <button type="button" data-modo="doc" aria-pressed="false">Vista documento</button>
+      </div>
+      <button class="btn b-sec" type="button">Guardar borrador</button>
+    </div>
+    <div class="pf-ident">
+      <div>
+        <span class="micro">Cliente</span>
+        <strong>Transportes Andina S.R.L.</strong>
+        <small>NIT 1023456017 · Ing. Carla Peñaranda</small>
+      </div>
+      <div>
+        <span class="micro">Camión</span>
+        <strong>1234-ABC · Volvo FH 440</strong>
+        <small>Chasis YV2AS02A8FB123456 · 486.320 km</small>
+      </div>
+      <div>
+        <span class="micro">Implemento</span>
+        <strong>Semirremolque plataforma</strong>
+        <small>Sinotruk · 3 ejes</small>
+      </div>
+      <div>
+        <span class="micro">Recepción</span>
+        <strong>14/07/2026 08:30</strong>
+        <small>Entrega estimada 29/07/2026</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================ MODO TRABAJO -->
+  <div id="modo-app">
+
+  <!-- Índice horizontal: aparece cuando la ventana no da para la columna lateral -->
+  <div class="pf-indice-bar" id="indice-bar" role="navigation" aria-label="Secciones de la proforma"></div>
+
+  <div class="pf">
+
+    <!-- Índice lateral -->
+    <nav class="pf-indice" id="indice-rail" aria-label="Secciones de la proforma">
+      <span class="micro">Secciones</span>
+      <a data-sec="s-firmado" tabindex="0">Datos del acuerdo
+        <b><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></b></a>
+      <a data-sec="s-heredado" tabindex="0">Ya aprobado <b>5.240,00</b></a>
+      <hr>
+      <a data-sec="s-mo" tabindex="0">Mano de obra <b>—</b></a>
+      <a data-sec="s-ter" tabindex="0">Servicios de terceros <b>—</b></a>
+      <a data-sec="s-ins" tabindex="0">Insumos y lavado <b>—</b></a>
+      <a data-sec="s-lub" tabindex="0">Lubricantes <b>—</b></a>
+      <a data-sec="s-rep" tabindex="0">Repuestos <b>—</b></a>
+      <hr>
+      <a data-sec="s-res" tabindex="0">Descuentos y pago <b>—</b></a>
+      <div class="pie-indice">
+        <label class="sw">
+          <input type="checkbox" id="sw-interno" checked>
+          <span class="pista" aria-hidden="true"></span>
+          <span>Ver datos internos</span>
+        </label>
+      </div>
+    </nav>
+
+    <!-- Contenido -->
+    <div>
+
+      <!-- Bloque 1: lo que ya está firmado -->
+      <div class="bloque">
+        <div class="bloque-tit">
+          <span class="micro">Acuerdo vigente</span>
+          <span class="candado">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>
+            Bloqueado · no editable en la parte 2
+          </span>
+        </div>
+
+        <details class="sec" id="s-firmado" data-nombre="Datos del acuerdo">
+          <summary>
+            <span class="flecha" aria-hidden="true"></span>
+            <h3>Datos del acuerdo</h3>
+            <span class="cuenta">Firmado en la parte 1</span>
+          </summary>
+          <div class="sec-cuerpo" style="padding:12px">
+            <dl class="ficha bloqueada">
+              <div><dt>Empresa</dt><dd>Transportes Andina S.R.L.</dd></div>
+              <div><dt>NIT</dt><dd>1023456017</dd></div>
+              <div><dt>Contacto</dt><dd>Ing. Carla Peñaranda</dd></div>
+              <div><dt>Celular</dt><dd>707-12345</dd></div>
+              <div><dt>Placa</dt><dd>1234-ABC</dd></div>
+              <div><dt>Marca y modelo</dt><dd>Volvo FH 440 · 2015</dd></div>
+              <div><dt>Kilometraje</dt><dd>486.320 km</dd></div>
+              <div><dt>Descuento acordado</dt><dd>5,0 %</dd></div>
+              <div><dt>Forma de pago</dt><dd>Crédito 30 días</dd></div>
+              <div><dt>C/UT histórica</dt><dd>Bs 145,00</dd></div>
+            </dl>
+          </div>
+        </details>
+
+        <details class="sec" id="s-heredado" data-nombre="Ya aprobado">
+          <summary>
+            <span class="flecha" aria-hidden="true"></span>
+            <h3>Ya aprobado por el cliente</h3>
+            <span class="cuenta">5 ítems</span>
+            <span class="candado">No vuelve a cobrarse</span>
+            <span class="subtotal"><small>Bs</small>5.240,00</span>
+          </summary>
+          <div class="sec-cuerpo">
+            <div class="scrollx">
+              <table class="items">
+                <thead>
+                  <tr>
+                    <th class="c-n">#</th><th class="c-desc">Descripción</th><th class="c-cod">Origen</th>
+                    <th>Tipo</th><th class="num c-cant">Cant.</th><th class="num c-pu">P. unit.</th>
+                    <th class="num c-tot">Total Bs</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="heredada"><td class="c-n i-n">1</td><td class="c-desc"><span class="origen">Mantenimiento preventivo 20.000 km</span></td><td class="c-cod"><span class="origen">PF-000131</span></td><td><span class="origen">Mano de obra</span></td><td class="c-cant num" style="padding:0 8px">6,0 UT</td><td class="c-pu num" style="padding:0 8px">145,00</td><td class="c-tot total-celda">870,00</td></tr>
+                  <tr class="heredada"><td class="c-n i-n">2</td><td class="c-desc"><span class="origen">Aceite motor 15W40 · balde 20 L</span></td><td class="c-cod"><span class="origen">PF-000131</span></td><td><span class="origen">Lubricantes</span></td><td class="c-cant num" style="padding:0 8px">1</td><td class="c-pu num" style="padding:0 8px">1.180,00</td><td class="c-tot total-celda">1.180,00</td></tr>
+                  <tr class="heredada"><td class="c-n i-n">3</td><td class="c-desc"><span class="origen">Juego de filtros (aceite, aire, combustible)</span></td><td class="c-cod"><span class="origen">PF-000131</span></td><td><span class="origen">Repuestos</span></td><td class="c-cant num" style="padding:0 8px">1</td><td class="c-pu num" style="padding:0 8px">1.640,00</td><td class="c-tot total-celda">1.640,00</td></tr>
+                  <tr class="heredada"><td class="c-n i-n">4</td><td class="c-desc"><span class="origen">Ajuste de suspensión delantera</span></td><td class="c-cod"><span class="origen">PF-000142</span></td><td><span class="origen">Mano de obra</span></td><td class="c-cant num" style="padding:0 8px">4,0 UT</td><td class="c-pu num" style="padding:0 8px">145,00</td><td class="c-tot total-celda">580,00</td></tr>
+                  <tr class="heredada"><td class="c-n i-n">5</td><td class="c-desc"><span class="origen">Bujes de muelle delantero</span></td><td class="c-cod"><span class="origen">PF-000142</span></td><td><span class="origen">Repuestos</span></td><td class="c-cant num" style="padding:0 8px">4</td><td class="c-pu num" style="padding:0 8px">242,50</td><td class="c-tot total-celda">970,00</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <!-- Bloque 2: lo nuevo -->
+      <div class="bloque">
+        <div class="bloque-tit">
+          <span class="micro">Detectado durante el mantenimiento</span>
+          <span class="push"></span>
+          <span class="et et-at" id="et-pend">2 sin decisión</span>
+        </div>
+
+        <details class="sec" id="s-mo" data-nombre="Mano de obra" open>
+          <summary>
+            <span class="flecha" aria-hidden="true"></span>
+            <h3>Mano de obra</h3>
+            <span class="cuenta">2</span>
+            <span class="subtotal"><small>Bs</small><span class="sub-val">0,00</span></span>
+          </summary>
+          <div class="sec-cuerpo">
+            <div class="scrollx">
+              <table class="items">
+                <thead>
+                  <tr>
+                    <th class="c-n">#</th><th class="c-desc">Descripción del trabajo</th>
+                    <th class="num c-cant">UT</th><th class="num c-pu">C/UT</th>
+                    <th class="num c-tot">Total Bs</th><th class="c-dec">Decisión</th><th class="c-x"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="dec-si">
+                    <td class="c-n i-n">1</td>
+                    <td class="c-desc"><input class="celda" data-f="desc" value="Cambio de retén de rueda trasera lado izquierdo" aria-label="Descripción del trabajo"></td>
+                    <td class="c-cant"><input class="celda num" data-f="cant" value="3,5" aria-label="UT"></td>
+                    <td class="c-pu"><input class="celda num" data-f="pu" value="145,00" aria-label="C/UT"></td>
+                    <td class="c-tot total-celda">0,00</td>
+                    <td class="c-dec"><div class="dec-caja"><div class="decide" role="group" aria-label="Decisión del cliente"><button type="button" class="si" data-d="si" aria-pressed="true">Sí</button><button type="button" class="no" data-d="no" aria-pressed="false">No</button></div><span class="dec-txt">Aceptado</span></div></td>
+                    <td class="c-x"><button class="quitar" type="button" aria-label="Quitar este trabajo">&times;</button></td>
+                  </tr>
+                  <tr class="dec-si">
+                    <td class="c-n i-n">2</td>
+                    <td class="c-desc"><input class="celda" data-f="desc" value="Diagnóstico del sistema de frenos" aria-label="Descripción del trabajo"></td>
+                    <td class="c-cant"><input class="celda num" data-f="cant" value="1,0" aria-label="UT"></td>
+                    <td class="c-pu"><input class="celda num" data-f="pu" value="145,00" aria-label="C/UT"></td>
+                    <td class="c-tot total-celda">0,00</td>
+                    <td class="c-dec"><div class="dec-caja"><div class="decide" role="group" aria-label="Decisión del cliente"><button type="button" class="si" data-d="si" aria-pressed="true">Sí</button><button type="button" class="no" data-d="no" aria-pressed="false">No</button></div><span class="dec-txt">Aceptado</span></div></td>
+                    <td class="c-x"><button class="quitar" type="button" aria-label="Quitar este trabajo">&times;</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <button class="mas-fila" type="button">+ Agregar trabajo <span style="color:var(--n-500);font-weight:400">· o Enter en la última fila</span></button>
+          </div>
+        </details>
+
+        <details class="sec err" id="s-ter" data-nombre="Servicios de terceros" open>
+          <summary>
+            <span class="flecha" aria-hidden="true"></span>
+            <h3>Servicios de terceros</h3>
+            <span class="cuenta">2</span>
+            <span class="et et-no" style="margin-left:2px">2 campos por corregir</span>
+            <span class="subtotal"><small>Bs</small><span class="sub-val">0,00</span></span>
+          </summary>
+          <div class="sec-cuerpo">
+            <div class="scrollx">
+              <table class="items">
+                <thead>
+                  <tr>
+                    <th class="c-n">#</th><th class="c-desc">Detalle del servicio</th><th class="c-prov">Proveedor</th>
+                    <th class="num c-cant">Cant.</th><th class="num c-pu">P. unit.</th>
+                    <th class="num c-tot">Total Bs</th><th class="c-dec">Decisión</th><th class="c-x"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="dec-si">
+                    <td class="c-n i-n">1</td>
+                    <td class="c-desc"><input class="celda" data-f="desc" value="Rectificado de tambor de freno trasero" aria-label="Detalle del servicio"></td>
+                    <td class="c-prov"><input class="celda" value="Rectif. San Martín" aria-label="Proveedor"></td>
+                    <td class="c-cant"><input class="celda num" data-f="cant" value="1" aria-label="Cantidad"></td>
+                    <td class="c-pu"><input class="celda num" data-f="pu" value="380,00" aria-label="Precio unitario"></td>
+                    <td class="c-tot total-celda">0,00</td>
+                    <td class="c-dec"><div class="dec-caja"><div class="decide" role="group" aria-label="Decisión del cliente"><button type="button" class="si" data-d="si" aria-pressed="true">Sí</button><button type="button" class="no" data-d="no" aria-pressed="false">No</button></div><span class="dec-txt">Aceptado</span></div></td>
+                    <td class="c-x"><button class="quitar" type="button" aria-label="Quitar este servicio">&times;</button></td>
+                  </tr>
+                  <tr class="dec-pend">
+                    <td class="c-n i-n">2</td>
+                    <td class="c-desc tiene-msg">
+                      <input class="celda mal" id="primer-error" data-f="desc" value="" placeholder="Sin descripción" aria-label="Detalle del servicio" aria-invalid="true" aria-describedby="e1">
+                      <span class="msg-err" id="e1">La descripción es obligatoria</span>
+                    </td>
+                    <td class="c-prov"><input class="celda" value="Frenos del Sur" aria-label="Proveedor"></td>
+                    <td class="c-cant"><input class="celda num" data-f="cant" value="1" aria-label="Cantidad"></td>
+                    <td class="c-pu tiene-msg">
+                      <input class="celda num mal" data-f="pu" value="" placeholder="0,00" aria-label="Precio unitario" aria-invalid="true" aria-describedby="e2">
+                      <span class="msg-err" id="e2">Debe ser mayor que cero</span>
+                    </td>
+                    <td class="c-tot total-celda">0,00</td>
+                    <td class="c-dec"><div class="dec-caja"><div class="decide" role="group" aria-label="Decisión del cliente"><button type="button" class="si" data-d="si" aria-pressed="false">Sí</button><button type="button" class="no" data-d="no" aria-pressed="false">No</button></div><span class="dec-txt">Sin decisión</span></div></td>
+                    <td class="c-x"><button class="quitar" type="button" aria-label="Quitar este servicio">&times;</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <button class="mas-fila" type="button">+ Agregar servicio</button>
+          </div>
+        </details>
+
+        <details class="sec" id="s-ins" data-nombre="Insumos y lavado" open>
+          <summary>
+            <span class="flecha" aria-hidden="true"></span>
+            <h3>Insumos y lavado</h3>
+            <span class="cuenta">1</span>
+            <span class="subtotal"><small>Bs</small><span class="sub-val">0,00</span></span>
+          </summary>
+          <div class="sec-cuerpo">
+            <div class="scrollx">
+              <table class="items">
+                <thead>
+                  <tr>
+                    <th class="c-n">#</th><th class="c-desc">Descripción</th>
+                    <th class="num c-cant">Cant.</th><th class="num c-pu">P. unit.</th>
+                    <th class="num c-tot">Total Bs</th><th class="c-dec">Decisión</th><th class="c-x"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="dec-no">
+                    <td class="c-n i-n">1</td>
+                    <td class="c-desc"><input class="celda" data-f="desc" value="Lavado de chasis y engrase general" aria-label="Descripción"></td>
+                    <td class="c-cant"><input class="celda num" data-f="cant" value="1" aria-label="Cantidad"></td>
+                    <td class="c-pu"><input class="celda num" data-f="pu" value="120,00" aria-label="Precio unitario"></td>
+                    <td class="c-tot total-celda">0,00</td>
+                    <td class="c-dec"><div class="dec-caja"><div class="decide" role="group" aria-label="Decisión del cliente"><button type="button" class="si" data-d="si" aria-pressed="false">Sí</button><button type="button" class="no" data-d="no" aria-pressed="true">No</button></div><span class="dec-txt">Rechazado</span></div></td>
+                    <td class="c-x"><button class="quitar" type="button" aria-label="Quitar este insumo">&times;</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <button class="mas-fila" type="button">+ Agregar insumo</button>
+          </div>
+        </details>
+
+        <details class="sec" id="s-lub" data-nombre="Lubricantes" open>
+          <summary>
+            <span class="flecha" aria-hidden="true"></span>
+            <h3>Lubricantes</h3>
+            <span class="cuenta">1</span>
+            <span class="subtotal"><small>Bs</small><span class="sub-val">0,00</span></span>
+          </summary>
+          <div class="sec-cuerpo">
+            <div class="scrollx">
+              <table class="items">
+                <thead>
+                  <tr>
+                    <th class="c-n">#</th><th class="c-desc">Descripción</th>
+                    <th class="num c-cant">Cant.</th><th class="num c-pu">P. unit.</th>
+                    <th class="num c-tot">Total Bs</th><th class="c-dec">Decisión</th><th class="c-x"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="dec-pend">
+                    <td class="c-n i-n">1</td>
+                    <td class="c-desc"><input class="celda" data-f="desc" value="Aceite hidráulico ISO 68 · balde 20 L" aria-label="Descripción"></td>
+                    <td class="c-cant"><input class="celda num" data-f="cant" value="1" aria-label="Cantidad"></td>
+                    <td class="c-pu"><input class="celda num" data-f="pu" value="690,00" aria-label="Precio unitario"></td>
+                    <td class="c-tot total-celda">0,00</td>
+                    <td class="c-dec"><div class="dec-caja"><div class="decide" role="group" aria-label="Decisión del cliente"><button type="button" class="si" data-d="si" aria-pressed="false">Sí</button><button type="button" class="no" data-d="no" aria-pressed="false">No</button></div><span class="dec-txt">Sin decisión</span></div></td>
+                    <td class="c-x"><button class="quitar" type="button" aria-label="Quitar este lubricante">&times;</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <button class="mas-fila" type="button">+ Agregar lubricante</button>
+          </div>
+        </details>
+
+        <details class="sec" id="s-rep" data-nombre="Repuestos" open>
+          <summary>
+            <span class="flecha" aria-hidden="true"></span>
+            <h3>Repuestos</h3>
+            <span class="cuenta">2</span>
+            <span class="subtotal"><small>Bs</small><span class="sub-val">0,00</span></span>
+          </summary>
+          <div class="sec-cuerpo">
+            <div class="interno-barra interno">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+              <span><b>Uso interno.</b> Proveedor, costo y margen. No se muestran al cliente ni aparecen en la vista documento.</span>
+              <button class="btn b-sm b-fan" type="button" style="margin-left:auto;color:var(--at)" id="ocultar-interno">Ocultar columnas internas</button>
+            </div>
+            <div class="scrollx">
+              <table class="items">
+                <thead>
+                  <tr>
+                    <th class="c-n">#</th><th class="c-desc">Repuesto</th><th class="c-cod">Código</th>
+                    <th class="num c-cant">Cant.</th><th class="num c-pu">P. unit.</th>
+                    <th class="c-prov interno">Proveedor</th><th class="num c-pu interno">Costo u.</th>
+                    <th class="num c-cant interno">Margen</th>
+                    <th class="num c-tot">Total Bs</th><th class="c-dec">Decisión</th><th class="c-x"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="dec-si">
+                    <td class="c-n i-n">1</td>
+                    <td class="c-desc"><input class="celda" data-f="desc" value="Retén de rueda trasera CR 55x80x10" aria-label="Repuesto"></td>
+                    <td class="c-cod"><input class="celda" value="RT-55810" aria-label="Código"></td>
+                    <td class="c-cant"><input class="celda num" data-f="cant" value="2" aria-label="Cantidad"></td>
+                    <td class="c-pu"><input class="celda num" data-f="pu" value="145,00" aria-label="Precio unitario"></td>
+                    <td class="c-prov interno"><input class="celda" value="Repuestos Oriente" aria-label="Proveedor interno"></td>
+                    <td class="c-pu interno"><input class="celda num" data-f="costo" value="96,00" aria-label="Costo unitario interno"></td>
+                    <td class="c-cant interno calc margen">0 %</td>
+                    <td class="c-tot total-celda">0,00</td>
+                    <td class="c-dec"><div class="dec-caja"><div class="decide" role="group" aria-label="Decisión del cliente"><button type="button" class="si" data-d="si" aria-pressed="true">Sí</button><button type="button" class="no" data-d="no" aria-pressed="false">No</button></div><span class="dec-txt">Aceptado</span></div></td>
+                    <td class="c-x"><button class="quitar" type="button" aria-label="Quitar este repuesto">&times;</button></td>
+                  </tr>
+                  <tr class="dec-si">
+                    <td class="c-n i-n">2</td>
+                    <td class="c-desc"><input class="celda" data-f="desc" value="Kit de zapatas de freno · eje trasero" aria-label="Repuesto"></td>
+                    <td class="c-cod"><input class="celda" value="KZ-2280" aria-label="Código"></td>
+                    <td class="c-cant"><input class="celda num" data-f="cant" value="1" aria-label="Cantidad"></td>
+                    <td class="c-pu"><input class="celda num" data-f="pu" value="1.240,00" aria-label="Precio unitario"></td>
+                    <td class="c-prov interno"><input class="celda" value="Bolivia Truck Parts" aria-label="Proveedor interno"></td>
+                    <td class="c-pu interno"><input class="celda num" data-f="costo" value="1.010,00" aria-label="Costo unitario interno"></td>
+                    <td class="c-cant interno calc margen">0 %</td>
+                    <td class="c-tot total-celda">0,00</td>
+                    <td class="c-dec"><div class="dec-caja"><div class="decide" role="group" aria-label="Decisión del cliente"><button type="button" class="si" data-d="si" aria-pressed="true">Sí</button><button type="button" class="no" data-d="no" aria-pressed="false">No</button></div><span class="dec-txt">Aceptado</span></div></td>
+                    <td class="c-x"><button class="quitar" type="button" aria-label="Quitar este repuesto">&times;</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <button class="mas-fila" type="button">+ Agregar repuesto</button>
+          </div>
+        </details>
+      </div>
+
+      <!-- Bloque 3: cierre de la cuenta -->
+      <div class="bloque">
+        <details class="sec" id="s-res" data-nombre="Descuentos y pago" open>
+          <summary>
+            <span class="flecha" aria-hidden="true"></span>
+            <h3>Descuentos, pago y resumen</h3>
+            <span class="subtotal"><small>Bs</small><span id="res-total">0,00</span></span>
+          </summary>
+          <div class="sec-cuerpo">
+            <div class="resumen">
+              <div>
+                <span class="micro" style="margin-bottom:7px">Condiciones</span>
+                <dl class="ficha bloqueada">
+                  <div><dt>Descuento firmado</dt><dd>5,0 % · bloqueado</dd></div>
+                  <div><dt>Forma de pago</dt><dd>Crédito 30 días</dd></div>
+                  <div><dt>Validez</dt><dd>15 días calendario</dd></div>
+                </dl>
+                <div style="margin-top:11px">
+                  <span class="micro" style="margin-bottom:4px">Observaciones para el cliente</span>
+                  <textarea aria-label="Observaciones para el cliente" style="width:100%;height:64px;border:1px solid var(--bd-2);border-radius:var(--r);padding:7px 9px;font:inherit;background:var(--blanco);color:var(--n-800)">Se recomienda revisar el juego de la dirección en el próximo ingreso. No se incluye en esta ampliación.</textarea>
+                </div>
+                <div class="caja-interna interno" style="margin-top:11px">
+                  <span class="micro" style="color:#7A5210">Interno · rentabilidad estimada</span>
+                  <div style="display:flex;gap:24px;margin-top:5px;flex-wrap:wrap">
+                    <div><small style="color:#7A5210">Costo de lo aceptado</small><div style="font-size:15px;font-weight:600;color:var(--at)" id="int-costo">0,00</div></div>
+                    <div><small style="color:#7A5210">Margen bruto</small><div style="font-size:15px;font-weight:600;color:var(--ok)" id="int-margen">0,00</div></div>
+                    <div><small style="color:#7A5210">Ratio</small><div style="font-size:15px;font-weight:600;color:var(--at)">Por definir</div></div>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <span class="micro" style="margin-bottom:7px">Cuenta del servicio</span>
+                <div class="cuenta-linea"><span>Aprobado hasta la ampliación 1</span><b>5.240,00</b></div>
+                <div class="cuenta-linea"><span>Nuevos aceptados</span><b id="c-acepta">0,00</b></div>
+                <div class="cuenta-linea"><span>Sin decisión todavía</span><b style="color:var(--at)" id="c-pend">0,00</b></div>
+                <div class="cuenta-linea"><span>Rechazados (no suman)</span><b style="color:var(--no)" id="c-rech">0,00</b></div>
+                <div class="cuenta-linea"><span>Descuento 5,0 %</span><b>ya incluido</b></div>
+                <div class="cuenta-total"><span>Total actualizado</span><b id="c-total">0,00</b></div>
+                <p style="font-size:11.5px;color:var(--n-600);margin:9px 0 0">
+                  Acumulativo. Los importes de la parte 1 y de la ampliación 1 se muestran para contexto y no se
+                  vuelven a sumar. Un trabajo rechazado permanece visible pero no entra en el total.
+                </p>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+
+    </div>
+  </div>
+  </div><!-- /modo-app -->
+
+  <!-- ============================================ VISTA DOCUMENTO (APROXIMADA) -->
+  <div id="modo-doc">
+    <div class="aviso-doc">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="flex:none;margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>
+      <span>
+        <b>Vista documento aproximada.</b> No es una réplica exacta del formulario de LKW.
+        En el repositorio no hay ningún archivo de imagen (<code>public/</code> no tiene carpeta de imágenes),
+        así que el logotipo de LKW y los logotipos de marcas quedan como espacios reservados.
+        Para cerrarla hacen falta: logotipo oficial en vectorial o PNG de alta resolución, logotipos de marcas
+        representadas, y un ejemplar impreso del formulario para verificar medidas y orden de los recuadros.
+      </span>
+    </div>
+
+    <div class="hoja">
+      <div class="h-marca">
+        <div class="h-slot alto">
+          <span class="micro">Logotipo oficial LKW</span>
+          <b>Espacio reservado</b>
+          <small>Pendiente: archivo vectorial o PNG</small>
+        </div>
+        <h2>PROFORMA DE SERVICIO</h2>
+        <div>
+          <div class="h-slot" style="margin-bottom:8px">
+            <span class="micro">Logotipos de marcas representadas</span>
+            <small>Pendiente de recursos oficiales</small>
+          </div>
+          <div class="h-meta">
+            <span>Nº</span><i>000148</i><span>Fecha</span><i>21/07/2026</i>
+            <span class="l2">Rev.</span><i class="l2">2</i><span class="l2">OS</span><i class="l2">000087</i>
+          </div>
+        </div>
+      </div>
+
+      <div class="h-caja h-cli">
+        <label>Señor(es)</label><em>Transportes Andina S.R.L.</em><label>NIT</label><em>1023456017</em>
+        <label>Dirección</label><em>Av. Cristo Redentor km 9 · Santa Cruz</em><label>Teléfono</label><em>707-12345</em>
+        <label>Contacto</label><em>Ing. Carla Peñaranda</em><label>Cód. cliente</label><em>CL-0417</em>
+      </div>
+
+      <div class="h-veh">
+        <div class="h-caja">
+          <h3>DATOS DEL CAMIÓN</h3>
+          <div class="h-vg">
+            <label>Marca / Serie</label><em>Volvo FH 440</em><label>Placa</label><em>1234-ABC</em>
+            <label>Modelo / Año</label><em>2015</em><label>Km</label><em>486.320</em>
+            <label>Chasis</label><em>YV2AS02A8FB123456</em><label>Color</label><em>Blanco</em>
+          </div>
+        </div>
+        <div class="h-caja">
+          <h3>DATOS DEL IMPLEMENTO</h3>
+          <div class="h-ig">
+            <label>Descripción</label><em>Semirremolque plataforma</em>
+            <label>Marca</label><em>Sinotruk</em>
+            <label>Modelo / Ejes</label><em>3 ejes</em>
+          </div>
+        </div>
+      </div>
+
+      <table class="h-tab">
+        <thead><tr><th style="width:32px">Nº</th><th>TRABAJOS APROBADOS ANTERIORMENTE · NO SE VUELVEN A COBRAR</th><th style="width:86px">ORIGEN</th><th style="width:68px">CANT.</th><th style="width:96px">P. UNIT.</th><th style="width:104px">TOTAL Bs</th></tr></thead>
+        <tbody>
+          <tr class="her"><td class="c">1</td><td>Mantenimiento preventivo 20.000 km</td><td class="c">PF-000131</td><td class="c">6,0 UT</td><td class="n">145,00</td><td class="n">870,00</td></tr>
+          <tr class="her"><td class="c">2</td><td>Aceite motor 15W40 · balde 20 L</td><td class="c">PF-000131</td><td class="c">1</td><td class="n">1.180,00</td><td class="n">1.180,00</td></tr>
+          <tr class="her"><td class="c">3</td><td>Juego de filtros (aceite, aire, combustible)</td><td class="c">PF-000131</td><td class="c">1</td><td class="n">1.640,00</td><td class="n">1.640,00</td></tr>
+          <tr class="her"><td class="c">4</td><td>Ajuste de suspensión delantera</td><td class="c">PF-000142</td><td class="c">4,0 UT</td><td class="n">145,00</td><td class="n">580,00</td></tr>
+          <tr class="her"><td class="c">5</td><td>Bujes de muelle delantero</td><td class="c">PF-000142</td><td class="c">4</td><td class="n">242,50</td><td class="n">970,00</td></tr>
+        </tbody>
+        <tfoot><tr><td colspan="5">Total ya aprobado por el cliente Bs</td><td class="n">5.240,00</td></tr></tfoot>
+      </table>
+
+      <table class="h-tab">
+        <thead><tr><th style="width:32px">Nº</th><th>MANO DE OBRA</th><th style="width:68px">UT</th><th style="width:96px">C/UT</th><th style="width:96px">DECISIÓN</th><th style="width:104px">TOTAL Bs</th></tr></thead>
+        <tbody>
+          <tr><td class="c">1</td><td>Cambio de retén de rueda trasera lado izquierdo</td><td class="c">3,5</td><td class="n">145,00</td><td class="c">Aceptado</td><td class="n">507,50</td></tr>
+          <tr><td class="c">2</td><td>Diagnóstico del sistema de frenos</td><td class="c">1,0</td><td class="n">145,00</td><td class="c">Aceptado</td><td class="n">145,00</td></tr>
+        </tbody>
+        <tfoot><tr><td colspan="5">Importe de Servicio Mano de Obra Bs</td><td class="n">652,50</td></tr></tfoot>
+      </table>
+
+      <table class="h-tab">
+        <thead><tr><th style="width:32px">Nº</th><th>SERVICIOS DE TERCEROS</th><th style="width:150px">PROVEEDOR</th><th style="width:68px">CANT.</th><th style="width:96px">DECISIÓN</th><th style="width:104px">TOTAL Bs</th></tr></thead>
+        <tbody>
+          <tr><td class="c">1</td><td>Rectificado de tambor de freno trasero</td><td class="c">Rectif. San Martín</td><td class="c">1</td><td class="c">Aceptado</td><td class="n">380,00</td></tr>
+          <tr><td class="c">2</td><td><i>(sin descripción · fila incompleta)</i></td><td class="c">Frenos del Sur</td><td class="c">1</td><td class="c" style="font-weight:700">Sin decisión</td><td class="n">0,00</td></tr>
+        </tbody>
+        <tfoot><tr><td colspan="5">Importe aceptado en Servicios Terceros Bs</td><td class="n">380,00</td></tr></tfoot>
+      </table>
+
+      <table class="h-tab">
+        <thead><tr><th style="width:32px">Nº</th><th>INSUMOS, LAVADO Y LUBRICANTES</th><th style="width:68px">CANT.</th><th style="width:96px">P. UNIT.</th><th style="width:110px">DECISIÓN</th><th style="width:104px">TOTAL Bs</th></tr></thead>
+        <tbody>
+          <tr class="rech"><td class="c">1</td><td>Lavado de chasis y engrase general</td><td class="c">1</td><td class="n">120,00</td><td class="c">Rechazado</td><td class="n">120,00</td></tr>
+          <tr><td class="c">2</td><td>Aceite hidráulico ISO 68 · balde 20 L</td><td class="c">1</td><td class="n">690,00</td><td class="c" style="font-weight:700">Sin decisión</td><td class="n">690,00</td></tr>
+        </tbody>
+        <tfoot><tr><td colspan="5">Importe aceptado en Insumos y Lubricantes Bs</td><td class="n">0,00</td></tr></tfoot>
+      </table>
+
+      <table class="h-tab">
+        <thead><tr><th style="width:32px">Nº</th><th>REPUESTOS</th><th style="width:90px">CÓDIGO</th><th style="width:68px">CANT.</th><th style="width:96px">P. UNIT.</th><th style="width:96px">DECISIÓN</th><th style="width:104px">TOTAL Bs</th></tr></thead>
+        <tbody>
+          <tr><td class="c">1</td><td>Retén de rueda trasera CR 55x80x10</td><td class="c">RT-55810</td><td class="c">2</td><td class="n">145,00</td><td class="c">Aceptado</td><td class="n">290,00</td></tr>
+          <tr><td class="c">2</td><td>Kit de zapatas de freno · eje trasero</td><td class="c">KZ-2280</td><td class="c">1</td><td class="n">1.240,00</td><td class="c">Aceptado</td><td class="n">1.240,00</td></tr>
+        </tbody>
+        <tfoot><tr><td colspan="6">Importe de Repuestos Bs</td><td class="n">1.530,00</td></tr></tfoot>
+      </table>
+
+      <div class="h-total">
+        <span>TOTAL ACTUALIZADO DEL SERVICIO · ACUMULATIVO</span><b>Bs</b><i id="doc-total">0,00</i>
+      </div>
+
+      <div class="h-pie">
+        <p><b>Son:</b> <i>(importe en literal · se genera al emitir el documento)</i></p>
+        <p>Forma de pago: <b>Crédito 30 días</b> · Descuento aplicado: <b>5,0 %</b></p>
+        <span class="val">VALIDEZ DE LA PROFORMA: 15 DÍAS</span>
+        <div class="h-firma">
+          <div>Jefe de taller · LKW Bolivia</div>
+          <div>Cliente · Transportes Andina S.R.L.</div>
+        </div>
+        <p style="margin-top:14px;font-size:11px;color:#6F7C89">
+          Método de firma pendiente de definir por LKW. Hoy se registra una aceptación manual.
+        </p>
+      </div>
+    </div>
+  </div><!-- /modo-doc -->
+
+  </div><!-- /ancho -->
+
+  <!-- Barra inferior fija -->
+  <div class="pie-fijo" id="pie-fijo">
+    <div class="bloque-n">
+      <span class="micro">Aprobado anteriormente</span>
+      <b>Bs 5.240,00</b>
+    </div>
+    <div class="bloque-n acepta">
+      <span class="micro">Nuevos aceptados</span>
+      <b id="pf-acepta">Bs 0,00</b>
+    </div>
+    <div class="bloque-n pend">
+      <span class="micro">Pendiente de decisión</span>
+      <b id="pf-pend">Bs 0,00</b>
+    </div>
+    <div class="destacado">
+      <span class="micro">Total actualizado</span>
+      <b id="pf-total">Bs 0,00</b>
+    </div>
+    <div class="acciones">
+      <span class="aviso-dec" id="pf-aviso" role="status"></span>
+      <button class="btn b-sec" type="button">Guardar borrador</button>
+      <button class="btn b-pri" type="button" id="pf-registrar">Registrar decisión del cliente</button>
+    </div>
+  </div>
+</section>
+
+<!-- ############################################################ ORDEN DE SERVICIO -->
+<section class="pantalla" id="p-os">
+  <div class="ancho">
+
+  <div class="nota">
+    <b>Orden de servicio · expediente.</b> Misma jerarquía de superficies: fondo general, tiras y paneles sobre
+    <b>#F3F6F8</b> con cabecera <b>#E8EFF5</b>, y el cuerpo de tabla en <b>#FAFBFC</b>.
+    Las filas heredadas van en gris, las pendientes en ámbar y las rechazadas en rojo suave, igual que en la proforma.
+  </div>
+
+  <div class="os-cab">
+    <div>
+      <span class="micro">Expediente de servicio</span>
+      <h1>Volvo FH 440 · 1234-ABC <span class="et et-az">En mantenimiento</span></h1>
+      <div class="ruta">OS-2026-000087 · Santa Cruz · Responsable: Mauricio Rojas · Recibido 14/07/2026 08:30</div>
+    </div>
+    <div class="acc">
+      <button class="btn b-sec" type="button">Imprimir resumen</button>
+      <button class="btn b-pri" type="button" data-ir="proforma">Revisar ampliación con el cliente</button>
+    </div>
+  </div>
+
+  <div class="tira">
+    <div>
+      <span class="micro">Cliente</span>
+      <strong>Transportes Andina S.R.L.</strong>
+      <small>Ing. Carla Peñaranda · NIT 1023456017</small>
+    </div>
+    <div>
+      <span class="micro">Camión e implemento</span>
+      <strong>1234-ABC</strong>
+      <small>Volvo FH 440 · semirremolque plataforma</small>
+    </div>
+    <div>
+      <span class="micro">Entrega estimada</span>
+      <strong>29/07/2026 17:00</strong>
+      <small>Quedan 2 días hábiles</small>
+    </div>
+    <div class="accion">
+      <span class="micro">Siguiente acción</span>
+      <strong>Decisión del cliente</strong>
+      <small>PF-2026-000148 · 2 ítems sin decidir</small>
+    </div>
+  </div>
+
+  <div class="flujo">
+    <div class="listo"><b>1</b><span><strong>Proforma inicial</strong><small>Aceptada 14/07/2026</small></span></div>
+    <div class="curso"><b>2</b><span><strong>Trabajo y ampliaciones</strong><small>2 ampliaciones · 1 en revisión</small></span></div>
+    <div><b>3</b><span><strong>Cierre</strong><small>Se habilita al decidir todo</small></span></div>
+  </div>
+
+  <div class="cifras">
+    <div><span class="micro">Total aprobado</span><b>Bs 5.240,00</b></div>
+    <div><span class="micro">Pendiente del cliente</span><b style="color:var(--at)">Bs 690,00</b></div>
+    <div><span class="micro">Si acepta todo</span><b>Bs 8.492,50</b></div>
+    <div><span class="micro">Ampliaciones</span><b>2</b></div>
+    <div class="int"><span class="micro" style="color:#7A5210">Ratio interno</span><b>Por definir</b><small>Fórmula pendiente de LKW</small></div>
+  </div>
+
+  <section class="panel">
+    <div class="p-cab">
+      <div><h2>Historial del expediente</h2><p>Cada acuerdo queda en orden. Lo heredado se muestra, pero no se vuelve a sumar.</p></div>
+      <div class="push"></div>
+      <button class="btn b-sec b-sm" type="button">+ Nueva proforma adicional</button>
+    </div>
+    <div class="p-cue pegado">
+      <article class="linea-it">
+        <div class="hito">1</div>
+        <div class="linea-cuerpo">
+          <span class="micro">Parte 1 · Proforma inicial</span>
+          <h4>PF-2026-000131</h4>
+          <div class="linea-meta">3 trabajos o productos · aceptada 14/07/2026 11:20 · descuento 5,0 % fijado aquí</div>
+        </div>
+        <div class="linea-imp"><span class="micro">Importe inicial</span><b>Bs 3.690,00</b></div>
+        <button class="btn b-sec b-sm" type="button">Abrir documento</button>
+      </article>
+      <article class="linea-it">
+        <div class="hito">2</div>
+        <div class="linea-cuerpo">
+          <span class="micro">Parte 2 · Ampliación 1</span>
+          <h4>PF-2026-000142</h4>
+          <div class="linea-meta">2 nuevos · 2 aceptados · aceptada 18/07/2026 16:05</div>
+        </div>
+        <div class="linea-imp"><span class="micro">Total acumulado</span><b>Bs 5.240,00</b></div>
+        <button class="btn b-sec b-sm" type="button">Abrir documento</button>
+      </article>
+      <article class="linea-it pend">
+        <div class="hito">3</div>
+        <div class="linea-cuerpo">
+          <span class="micro" style="color:var(--at)">Parte 2 · Ampliación 2 · en revisión</span>
+          <h4>PF-2026-000148</h4>
+          <div class="linea-meta">8 nuevos · 5 aceptados · 1 rechazado · <b style="color:var(--at)">2 sin decisión</b></div>
+        </div>
+        <div class="linea-imp"><span class="micro">Total si acepta todo</span><b>Bs 8.492,50</b></div>
+        <button class="btn b-pri b-sm" type="button" data-ir="proforma">Revisar con cliente</button>
+      </article>
+    </div>
+  </section>
+
+  <div class="dos" style="margin-top:12px">
+    <section class="panel">
+      <div class="p-cab"><h2>Recepción de la unidad</h2></div>
+      <div class="p-cue">
+        <dl class="ficha bloqueada">
+          <div><dt>Orden del cliente</dt><dd>OC-4471</dd></div>
+          <div><dt>Código de cliente</dt><dd>CL-0417</dd></div>
+          <div><dt>Llaves recibidas</dt><dd>2</dd></div>
+          <div><dt>Combustible</dt><dd>40 %</dd></div>
+        </dl>
+        <div style="margin-top:12px">
+          <span class="micro" style="margin-bottom:5px">Inventario rápido</span>
+          <div style="display:flex;flex-wrap:wrap;gap:6px">
+            <span class="et et-ok et-plano">Gata · sí</span>
+            <span class="et et-ok et-plano">Llanta de auxilio · sí</span>
+            <span class="et et-nt et-plano">Herramientas · no</span>
+            <span class="et et-ok et-plano">Radio · sí</span>
+            <span class="et et-nt et-plano">Extintor · no</span>
+          </div>
+        </div>
+        <div style="margin-top:12px">
+          <span class="micro">Observaciones</span>
+          <p style="margin:3px 0 0;color:var(--n-700)">Ingresa con ruido en el eje trasero y pérdida de aceite en la rueda izquierda. Parachoques con abolladura previa.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="p-cab"><h2>Diagnóstico y recomendaciones</h2></div>
+      <div class="p-cue">
+        <span class="micro">Diagnóstico actual</span>
+        <p style="margin:3px 0 12px;color:var(--n-700)">Retén de rueda trasera izquierda vencido, con contaminación de las zapatas de freno del mismo eje. Tambor con ovalización dentro de tolerancia de rectificado.</p>
+        <span class="micro">Recomendaciones</span>
+        <p style="margin:3px 0 0;color:var(--n-700)">Revisar juego de dirección en el próximo ingreso. Programar cambio de aceite hidráulico si el cliente aprueba la ampliación.</p>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="p-cab">
+      <div><h2>Trabajos y productos acumulados</h2><p>Lo aprobado y lo que todavía espera decisión, en una sola lista.</p></div>
+    </div>
+    <div class="p-cue pegado">
+      <div class="scrollx">
+        <table class="tabla">
+          <thead>
+            <tr><th style="width:112px">Origen</th><th style="width:130px">Tipo</th><th>Detalle</th><th style="width:126px">Decisión</th><th class="num" style="width:118px">Total Bs</th></tr>
+          </thead>
+          <tbody>
+            <tr class="fila-bloq"><td><span class="ref">PF-000131</span></td><td>Mano de obra</td><td>Mantenimiento preventivo 20.000 km</td><td><span class="et et-ok">Aceptado</span></td><td class="num">870,00</td></tr>
+            <tr class="fila-bloq"><td><span class="ref">PF-000131</span></td><td>Lubricantes</td><td>Aceite motor 15W40 · balde 20 L</td><td><span class="et et-ok">Aceptado</span></td><td class="num">1.180,00</td></tr>
+            <tr class="fila-bloq"><td><span class="ref">PF-000131</span></td><td>Repuestos</td><td>Juego de filtros (aceite, aire, combustible)</td><td><span class="et et-ok">Aceptado</span></td><td class="num">1.640,00</td></tr>
+            <tr class="fila-bloq"><td><span class="ref">PF-000142</span></td><td>Mano de obra</td><td>Ajuste de suspensión delantera</td><td><span class="et et-ok">Aceptado</span></td><td class="num">580,00</td></tr>
+            <tr class="fila-bloq"><td><span class="ref">PF-000142</span></td><td>Repuestos</td><td>Bujes de muelle delantero</td><td><span class="et et-ok">Aceptado</span></td><td class="num">970,00</td></tr>
+            <tr><td><span class="ref">PF-000148</span></td><td>Mano de obra</td><td>Cambio de retén de rueda trasera lado izquierdo</td><td><span class="et et-ok">Aceptado</span></td><td class="num">507,50</td></tr>
+            <tr><td><span class="ref">PF-000148</span></td><td>Mano de obra</td><td>Diagnóstico del sistema de frenos</td><td><span class="et et-ok">Aceptado</span></td><td class="num">145,00</td></tr>
+            <tr><td><span class="ref">PF-000148</span></td><td>Servicios de terceros</td><td>Rectificado de tambor de freno trasero</td><td><span class="et et-ok">Aceptado</span></td><td class="num">380,00</td></tr>
+            <tr><td><span class="ref">PF-000148</span></td><td>Repuestos</td><td>Retén de rueda trasera CR 55x80x10</td><td><span class="et et-ok">Aceptado</span></td><td class="num">290,00</td></tr>
+            <tr><td><span class="ref">PF-000148</span></td><td>Repuestos</td><td>Kit de zapatas de freno · eje trasero</td><td><span class="et et-ok">Aceptado</span></td><td class="num">1.240,00</td></tr>
+            <tr class="fila-pend"><td><span class="ref">PF-000148</span></td><td>Lubricantes</td><td>Aceite hidráulico ISO 68 · balde 20 L</td><td><span class="et et-at">Sin decisión</span></td><td class="num">690,00</td></tr>
+            <tr class="fila-pend"><td><span class="ref">PF-000148</span></td><td>Servicios de terceros</td><td>Servicio sin describir · fila incompleta</td><td><span class="et et-at">Sin decisión</span></td><td class="num">0,00</td></tr>
+            <tr class="fila-rech"><td><span class="ref">PF-000148</span></td><td>Insumos</td><td style="text-decoration:line-through">Lavado de chasis y engrase general</td><td><span class="et et-no">Rechazado</span></td><td class="num" style="text-decoration:line-through">120,00</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" style="margin-top:12px">
+    <div class="p-cue" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+      <div>
+        <span class="micro">Parte 3</span>
+        <h2 style="font-size:14.5px;margin-top:2px">Preparación del cierre</h2>
+        <p style="margin:3px 0 0;color:var(--n-600);font-size:12.5px">Se habilitará cuando toda ampliación tenga decisión y LKW confirme la fórmula del ratio de beneficio.</p>
+      </div>
+      <div class="push"></div>
+      <button class="btn b-sec" type="button" disabled>Cierre todavía no habilitado</button>
+    </div>
+  </section>
+
+  </div>
+</section>
+
+<!-- ############################################################ LISTADO -->
+<section class="pantalla" id="p-listado">
+  <div class="ancho">
+
+  <div class="nota">
+    <b>Listado.</b> Pantalla de búsqueda, no de trabajo. El cuerpo de la tabla usa <b>#FAFBFC</b> sobre el
+    panel <b>#F3F6F8</b>, y la fila se aclara a blanco al pasar el puntero para señalar cuál se va a abrir.
+  </div>
+
+  <div class="os-cab">
+    <div>
+      <span class="micro">Servicio</span>
+      <h1>Proformas</h1>
+      <div class="ruta">Santa Cruz · 6 documentos</div>
+    </div>
+    <div class="acc"><button class="btn b-pri" type="button">+ Nueva proforma</button></div>
+  </div>
+
+  <div class="filtros">
+    <div class="busca">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input placeholder="Buscar por número, cliente, placa o NIT…" aria-label="Buscar proformas">
+    </div>
+    <div class="seg" role="group" aria-label="Filtrar por estado">
+      <button type="button" aria-pressed="true">Todas</button>
+      <button type="button" aria-pressed="false">Borrador</button>
+      <button type="button" aria-pressed="false">En revisión</button>
+      <button type="button" aria-pressed="false">Aceptadas</button>
+      <button type="button" aria-pressed="false">Anuladas</button>
+    </div>
+    <button class="chip" type="button">Parte 1 y 2 <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button class="chip" type="button">Últimos 30 días <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
+  </div>
+
+  <section class="panel">
+    <div class="p-cue pegado">
+      <div class="scrollx">
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th style="width:128px">Número</th><th style="width:104px">Etapa</th><th>Cliente y camión</th>
+              <th style="width:112px">Actualizada</th><th style="width:132px">Estado</th>
+              <th class="num" style="width:126px">Total Bs</th><th style="width:70px"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="ref">PF-2026-000148</span></td>
+              <td><span class="micro" style="letter-spacing:.05em">Ampliación 2</span></td>
+              <td>Transportes Andina S.R.L. <span style="color:var(--n-500)">· 1234-ABC Volvo FH 440</span></td>
+              <td style="color:var(--n-600)">21/07/2026</td>
+              <td><span class="et et-at">En revisión</span></td>
+              <td class="num" style="font-weight:600">8.492,50</td>
+              <td><button class="btn b-fan b-sm" type="button" data-ir="proforma">Abrir</button></td>
+            </tr>
+            <tr>
+              <td><span class="ref">PF-2026-000147</span></td>
+              <td><span class="micro" style="letter-spacing:.05em">Parte 1</span></td>
+              <td>Minera San Cristóbal <span style="color:var(--n-500)">· 3821-XKM Scania R450</span></td>
+              <td style="color:var(--n-600)">20/07/2026</td>
+              <td><span class="et et-nt">Borrador</span></td>
+              <td class="num" style="font-weight:600">12.410,00</td>
+              <td><button class="btn b-fan b-sm" type="button">Abrir</button></td>
+            </tr>
+            <tr>
+              <td><span class="ref">PF-2026-000142</span></td>
+              <td><span class="micro" style="letter-spacing:.05em">Ampliación 1</span></td>
+              <td>Transportes Andina S.R.L. <span style="color:var(--n-500)">· 1234-ABC Volvo FH 440</span></td>
+              <td style="color:var(--n-600)">18/07/2026</td>
+              <td><span class="et et-ok">Aceptada</span></td>
+              <td class="num" style="font-weight:600">5.240,00</td>
+              <td><button class="btn b-fan b-sm" type="button">Abrir</button></td>
+            </tr>
+            <tr>
+              <td><span class="ref">PF-2026-000139</span></td>
+              <td><span class="micro" style="letter-spacing:.05em">Parte 1</span></td>
+              <td>Agroindustrias del Este <span style="color:var(--n-500)">· 5590-TRC Iveco Stralis</span></td>
+              <td style="color:var(--n-600)">17/07/2026</td>
+              <td><span class="et et-ok">Aceptada</span></td>
+              <td class="num" style="font-weight:600">2.180,00</td>
+              <td><button class="btn b-fan b-sm" type="button">Abrir</button></td>
+            </tr>
+            <tr>
+              <td><span class="ref">PF-2026-000131</span></td>
+              <td><span class="micro" style="letter-spacing:.05em">Parte 1</span></td>
+              <td>Transportes Andina S.R.L. <span style="color:var(--n-500)">· 1234-ABC Volvo FH 440</span></td>
+              <td style="color:var(--n-600)">14/07/2026</td>
+              <td><span class="et et-ok">Aceptada</span></td>
+              <td class="num" style="font-weight:600">3.690,00</td>
+              <td><button class="btn b-fan b-sm" type="button">Abrir</button></td>
+            </tr>
+            <tr class="fila-rech">
+              <td><span class="ref" style="color:var(--n-500)">PF-2026-000128</span></td>
+              <td><span class="micro" style="letter-spacing:.05em">Parte 1</span></td>
+              <td>Constructora Pari <span style="color:var(--n-500)">· 7712-BNS Volvo FMX</span></td>
+              <td>11/07/2026</td>
+              <td><span class="et et-no">Anulada</span></td>
+              <td class="num">1.940,00</td>
+              <td><button class="btn b-fan b-sm" type="button">Abrir</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  </div>
+</section>
+
+<!-- ############################################################ PORTADA -->
+<section class="pantalla" id="p-inicio">
+  <div class="ancho">
+
+  <div class="nota pendiente">
+    <b>Propuesta visual, todavía no funcional.</b> Las listas «Te está esperando» y «Camiones en taller»
+    necesitan consultas que hoy no existen en el proyecto. Para esta versión no se tocó ningún controlador ni
+    consulta: los datos de esta pantalla están escritos a mano. Definir esas consultas es una tarea funcional
+    posterior, separada del rediseño visual.
+  </div>
+
+  <div class="os-cab">
+    <div>
+      <span class="micro">Lunes 27 de julio de 2026</span>
+      <h1>Buen día, Mauricio</h1>
+      <div class="ruta">Jefe de taller · Santa Cruz</div>
+    </div>
+    <div class="acc"><button class="btn b-pri" type="button">+ Nueva proforma</button></div>
+  </div>
+
+  <div class="cifras" style="grid-template-columns:repeat(4,1fr)">
+    <div><span class="micro">Esperando decisión del cliente</span><b style="color:var(--at)">2</b></div>
+    <div><span class="micro">Borradores sin enviar</span><b>1</b></div>
+    <div><span class="micro">Camiones en taller</span><b>5</b></div>
+    <div><span class="micro">Entregas esta semana</span><b>3</b></div>
+  </div>
+
+  <section class="panel">
+    <div class="p-cab"><div><h2>Te está esperando</h2><p>Documentos donde el proceso está detenido por una acción tuya o del cliente.</p></div></div>
+    <div class="p-cue pegado">
+      <div class="scrollx">
+        <table class="tabla">
+          <thead><tr><th style="width:128px">Documento</th><th>Cliente y camión</th><th style="width:220px">Qué falta</th><th style="width:104px">Detenido</th><th style="width:80px"></th></tr></thead>
+          <tbody>
+            <tr class="fila-pend">
+              <td><span class="ref">PF-2026-000148</span></td>
+              <td>Transportes Andina · 1234-ABC</td>
+              <td><span class="et et-at">2 ítems sin decisión</span></td>
+              <td style="color:var(--n-600)">hace 6 días</td>
+              <td><button class="btn b-pri b-sm" type="button" data-ir="proforma">Abrir</button></td>
+            </tr>
+            <tr>
+              <td><span class="ref">PF-2026-000147</span></td>
+              <td>Minera San Cristóbal · 3821-XKM</td>
+              <td><span class="et et-nt">Borrador sin enviar</span></td>
+              <td style="color:var(--n-600)">hace 7 días</td>
+              <td><button class="btn b-sec b-sm" type="button">Abrir</button></td>
+            </tr>
+            <tr>
+              <td><span class="ref">OS-2026-000081</span></td>
+              <td>Agroindustrias del Este · 5590-TRC</td>
+              <td><span class="et et-nt">Diagnóstico sin registrar</span></td>
+              <td style="color:var(--n-600)">hace 2 días</td>
+              <td><button class="btn b-sec b-sm" type="button">Abrir</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="p-cab"><div><h2>Camiones en taller</h2></div></div>
+    <div class="p-cue pegado">
+      <div class="scrollx">
+        <table class="tabla">
+          <thead><tr><th style="width:128px">Orden</th><th>Cliente y camión</th><th style="width:158px">Estado</th><th style="width:140px">Entrega estimada</th><th class="num" style="width:126px">Aprobado Bs</th><th style="width:80px"></th></tr></thead>
+          <tbody>
+            <tr>
+              <td><span class="ref">OS-2026-000087</span></td>
+              <td>Transportes Andina · 1234-ABC Volvo FH 440</td>
+              <td><span class="et et-az">En mantenimiento</span></td>
+              <td style="color:var(--n-600)">29/07/2026</td>
+              <td class="num" style="font-weight:600">5.240,00</td>
+              <td><button class="btn b-sec b-sm" type="button" data-ir="os">Abrir</button></td>
+            </tr>
+            <tr>
+              <td><span class="ref">OS-2026-000085</span></td>
+              <td>Minera San Cristóbal · 9021-LPZ Scania G410</td>
+              <td><span class="et et-az">En mantenimiento</span></td>
+              <td style="color:var(--n-600)">28/07/2026</td>
+              <td class="num" style="font-weight:600">9.870,00</td>
+              <td><button class="btn b-sec b-sm" type="button">Abrir</button></td>
+            </tr>
+            <tr>
+              <td><span class="ref">OS-2026-000081</span></td>
+              <td>Agroindustrias del Este · 5590-TRC Iveco Stralis</td>
+              <td><span class="et et-at">Lista para cierre</span></td>
+              <td style="color:var(--n-600)">27/07/2026</td>
+              <td class="num" style="font-weight:600">2.180,00</td>
+              <td><button class="btn b-sec b-sm" type="button">Abrir</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  </div>
+</section>
+
+  </div><!-- /col -->
+</div><!-- /lay -->
+
+<script>
+(function(){
+  'use strict';
+  var APROBADO_ANTES = 5240;
+
+  /* ---------------------------------------------------------------- utilidades */
+  function num(v){
+    v = (v == null ? '' : String(v)).trim();
+    if(!v) return 0;
+    v = v.replace(/\s/g,'').replace(/\./g,'').replace(',','.');
+    var n = parseFloat(v);
+    return isNaN(n) ? 0 : n;
+  }
+  function fmt(n){
+    var s = Math.abs(n).toFixed(2).split('.');
+    return s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.') + ',' + s[1];
+  }
+  function pct(n){ return n.toFixed(1).replace('.',',') + ' %'; }
+  function $(s,c){ return (c||document).querySelector(s); }
+  function $$(s,c){ return Array.prototype.slice.call((c||document).querySelectorAll(s)); }
+
+  /* ---------------------------------------------------------------- calculo */
+  function secciones(){ return $$('#modo-app .sec').filter(function(s){ return $('.sub-val', s); }); }
+
+  function recalcular(){
+    var aceptado = 0, pendiente = 0, rechazado = 0, costoAceptado = 0;
+    var pendientes = [];
+
+    secciones().forEach(function(sec){
+      var sub = 0;
+      $$('tbody tr', sec).forEach(function(tr, i){
+        var cant = num(($('[data-f="cant"]', tr) || {}).value);
+        var pu   = num(($('[data-f="pu"]',   tr) || {}).value);
+        var total = cant * pu;
+        var celda = $('.total-celda', tr);
+        if(celda) celda.textContent = fmt(total);
+
+        var costoIn = $('[data-f="costo"]', tr), marca = $('.margen', tr);
+        var costo = costoIn ? num(costoIn.value) : 0;
+        if(marca){
+          if(pu > 0){
+            var m = ((pu - costo) / pu) * 100;
+            marca.textContent = pct(m);
+            marca.style.color = m >= 25 ? 'var(--ok)' : 'var(--at)';
+          } else { marca.textContent = '—'; marca.style.color = 'var(--n-500)'; }
+        }
+
+        if(tr.classList.contains('dec-no')){
+          rechazado += total;
+        } else {
+          sub += total;
+          if(tr.classList.contains('dec-si')){
+            aceptado += total;
+            costoAceptado += costo * cant;
+          } else {
+            pendiente += total;
+            var d = ($('[data-f="desc"]', tr) || {}).value || '';
+            pendientes.push({
+              seccion: sec.getAttribute('data-nombre'),
+              texto: d.trim() ? d.trim() : 'fila ' + (i + 1),
+              tr: tr, sec: sec
+            });
+          }
+        }
+      });
+
+      var v = $('.sub-val', sec);
+      if(v) v.textContent = fmt(sub);
+      var idx = $$('[data-sec="' + sec.id + '"]');
+      idx.forEach(function(a){
+        var b = $('b', a);
+        if(b) b.textContent = sub > 0 ? fmt(sub) : '—';
+        a.classList.toggle('cero', sub === 0);
+      });
+    });
+
+    var total = APROBADO_ANTES + aceptado;
+
+    $('#pf-acepta').textContent = 'Bs ' + fmt(aceptado);
+    $('#pf-pend').textContent   = 'Bs ' + fmt(pendiente);
+    $('#pf-total').textContent  = 'Bs ' + fmt(total);
+    $('#c-acepta').textContent  = fmt(aceptado);
+    $('#c-pend').textContent    = fmt(pendiente);
+    $('#c-rech').textContent    = fmt(rechazado);
+    $('#c-total').textContent   = 'Bs ' + fmt(total);
+    $('#res-total').textContent = fmt(total);
+    $('#doc-total').textContent = fmt(total);
+    $('#int-costo').textContent  = 'Bs ' + fmt(costoAceptado);
+    $('#int-margen').textContent = 'Bs ' + fmt(aceptado - costoAceptado);
+
+    /* Estado de las decisiones: se dice qué sección y qué trabajo faltan */
+    var etq = $('#et-pend'), aviso = $('#pf-aviso'), boton = $('#pf-registrar');
+    var errores = $$('#modo-app .celda.mal').length;
+
+    if(pendientes.length === 0){
+      etq.textContent = 'Todo decidido';
+      etq.className = 'et et-ok';
+      aviso.className = 'aviso-dec listo';
+      aviso.textContent = 'Las ' + $$('#modo-app tbody tr').filter(function(t){
+        return !t.classList.contains('heredada'); }).length + ' líneas nuevas tienen decisión';
+    } else {
+      etq.textContent = pendientes.length + (pendientes.length === 1 ? ' sin decisión' : ' sin decisión');
+      etq.className = 'et et-at';
+      aviso.className = 'aviso-dec';
+      var lista = pendientes.slice(0,2).map(function(p){ return p.seccion + ' › ' + p.texto; }).join('  ·  ');
+      if(pendientes.length > 2) lista += '  ·  y ' + (pendientes.length - 2) + ' más';
+      aviso.innerHTML = '';
+      aviso.appendChild(document.createTextNode(
+        'Falta' + (pendientes.length === 1 ? '' : 'n') + ' ' + pendientes.length +
+        (pendientes.length === 1 ? ' decisión: ' : ' decisiones: ') + lista + ' '));
+      var ir = document.createElement('button');
+      ir.type = 'button'; ir.className = 'ir'; ir.textContent = 'Ir al pendiente';
+      ir.addEventListener('click', function(){ llevarA(pendientes[0].sec, pendientes[0].tr); });
+      aviso.appendChild(ir);
+    }
+
+    boton.disabled = pendientes.length > 0 || errores > 0;
+    boton.title = boton.disabled
+      ? 'Cada trabajo nuevo necesita una decisión y no puede haber campos con error'
+      : 'Registrar la decisión del cliente y bloquear la ampliación';
+
+    revisarErrores();
+  }
+
+  /* ---------------------------------------------------------------- validacion */
+  function revisarErrores(forzarApertura){
+    var totalErr = 0;
+    secciones().forEach(function(sec){
+      var n = $$('.celda.mal', sec).length;
+      totalErr += n;
+      var teniaError = sec.getAttribute('data-tenia-error') === '1';
+      sec.classList.toggle('err', n > 0);
+      /* Una sección se abre sola la primera vez que aparece un error, no en cada tecla */
+      if(n > 0 && (forzarApertura || !teniaError)) sec.open = true;
+      sec.setAttribute('data-tenia-error', n > 0 ? '1' : '0');
+      var badge = $('.et-no', sec);
+      if(badge) badge.textContent = n + (n === 1 ? ' campo por corregir' : ' campos por corregir');
+      if(badge) badge.style.display = n > 0 ? '' : 'none';
+      $$('[data-sec="' + sec.id + '"]').forEach(function(a){ a.classList.toggle('tiene-err', n > 0); });
+    });
+    var aviso = $('#aviso-err');
+    if(totalErr === 0){ aviso.style.display = 'none'; return; }
+    aviso.style.display = '';
+    var primera = $('#modo-app .celda.mal');
+    var sec = primera ? primera.closest('.sec') : null;
+    $('span', aviso).innerHTML = '<b>' + totalErr + (totalErr === 1 ? ' campo por corregir' : ' campos por corregir') +
+      '</b> en <b>' + (sec ? sec.getAttribute('data-nombre') : '') + '</b>. No se puede enviar la proforma hasta completarlos.';
+  }
+
+  function llevarA(sec, tr){
+    if(sec) sec.open = true;
+    setTimeout(function(){
+      tr.scrollIntoView({behavior:'smooth', block:'center'});
+      tr.classList.add('resaltada');
+      setTimeout(function(){ tr.classList.remove('resaltada'); }, 1600);
+      var foco = $('.celda.mal', tr) || $('.decide .si', tr) || $('.celda', tr);
+      if(foco) foco.focus({preventScroll:true});
+    }, 60);
+  }
+
+  /* ---------------------------------------------------------------- filas */
+  var plantillas = {};
+  function guardarPlantillas(){
+    secciones().forEach(function(sec){
+      var tr = $('tbody tr', sec);
+      if(tr) plantillas[sec.id] = limpiarFila(tr.cloneNode(true));
+    });
+  }
+  function limpiarFila(tr){
+    tr.className = 'dec-pend';
+    tr.removeAttribute('id');
+    $$('input,textarea', tr).forEach(function(i){
+      i.value = '';
+      i.classList.remove('mal');
+      i.removeAttribute('id');
+      i.removeAttribute('aria-invalid');
+      i.removeAttribute('aria-describedby');
+    });
+    $$('.msg-err', tr).forEach(function(m){ m.parentNode.classList.remove('tiene-msg'); m.remove(); });
+    $$('.decide button', tr).forEach(function(b){ b.setAttribute('aria-pressed','false'); });
+    var t = $('.dec-txt', tr); if(t) t.textContent = 'Sin decisión';
+    var c = $('.total-celda', tr); if(c) c.textContent = '0,00';
+    var m = $('.margen', tr); if(m) m.textContent = '—';
+    return tr;
+  }
+  function renumerar(sec){
+    $$('tbody tr', sec).forEach(function(tr, i){
+      var n = $('.i-n', tr); if(n) n.textContent = i + 1;
+    });
+    var c = $('.cuenta', sec);
+    if(c && /^\d+$/.test(c.textContent.trim())) c.textContent = $$('tbody tr', sec).length;
+  }
+  function nuevaFila(sec){
+    var cuerpo = $('tbody', sec);
+    var base = cuerpo.lastElementChild
+      ? limpiarFila(cuerpo.lastElementChild.cloneNode(true))
+      : (plantillas[sec.id] ? plantillas[sec.id].cloneNode(true) : null);
+    if(!base) return;
+    cuerpo.appendChild(base);
+    renumerar(sec);
+    recalcular();
+    var primer = $('.celda', base);
+    if(primer) primer.focus();
+    return base;
+  }
+
+  /* ---------------------------------------------------------------- indice */
+  function construirBarraIndice(){
+    var barra = $('#indice-bar');
+    barra.innerHTML = '';
+    $$('#indice-rail a[data-sec]').forEach(function(a){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ib';
+      b.setAttribute('data-sec', a.getAttribute('data-sec'));
+      b.setAttribute('aria-current', 'false');
+      b.innerHTML = '<span>' + a.childNodes[0].textContent.trim() + '</span><b>' +
+                    ($('b', a) ? $('b', a).innerHTML : '') + '</b>';
+      barra.appendChild(b);
+    });
+    var sw = document.createElement('label');
+    sw.className = 'sw';
+    sw.style.marginLeft = 'auto';
+    sw.style.paddingLeft = '10px';
+    sw.innerHTML = '<input type="checkbox" id="sw-interno-bar" checked><span class="pista" aria-hidden="true"></span><span>Datos internos</span>';
+    barra.appendChild(sw);
+    $('#sw-interno-bar').addEventListener('change', function(){ ponerInterno(this.checked); });
+  }
+  function marcarIndice(id){
+    $$('#indice-rail a[data-sec]').forEach(function(a){ a.classList.toggle('on', a.getAttribute('data-sec') === id); });
+    $$('#indice-bar .ib').forEach(function(b){ b.setAttribute('aria-current', b.getAttribute('data-sec') === id ? 'true' : 'false'); });
+  }
+
+  /* ---------------------------------------------------------------- interno */
+  function ponerInterno(v){
+    document.body.classList.toggle('ver-interno', v);
+    var a = $('#sw-interno'), b = $('#sw-interno-bar');
+    if(a) a.checked = v;
+    if(b) b.checked = v;
+  }
+
+  /* ---------------------------------------------------------------- pantallas */
+  var pantallas = {
+    inicio:   {el:'p-inicio',   miga:'Mi trabajo de hoy'},
+    listado:  {el:'p-listado',  miga:'Servicio / <b>Proformas</b>'},
+    os:       {el:'p-os',       miga:'Órdenes de servicio / <b>OS-2026-000087</b>'},
+    proforma: {el:'p-proforma', miga:'OS-2026-000087 / <b>PF-2026-000148</b>'}
+  };
+  function ir(clave){
+    var p = pantallas[clave]; if(!p) return;
+    $$('.pantalla').forEach(function(s){ s.classList.remove('viva'); });
+    document.getElementById(p.el).classList.add('viva');
+    $('#miga').innerHTML = p.miga;
+    var destino = (clave === 'proforma') ? 'listado' : clave;
+    $$('.snav a').forEach(function(a){ a.classList.toggle('on', a.getAttribute('data-ir') === destino); });
+    ajustarPie(clave);
+    window.scrollTo(0,0);
+  }
+  function ajustarPie(clave){
+    var visible = (clave === 'proforma') && !document.body.classList.contains('doc');
+    $('#pie-fijo').style.display = visible ? 'flex' : 'none';
+  }
+
+  /* ---------------------------------------------------------------- eventos */
+  document.addEventListener('click', function(e){
+    var t;
+
+    if((t = e.target.closest('[data-ir]'))){ e.preventDefault(); ir(t.getAttribute('data-ir')); return; }
+
+    if((t = e.target.closest('#conmuta-modo button'))){
+      $$('#conmuta-modo button').forEach(function(b){ b.setAttribute('aria-pressed','false'); });
+      t.setAttribute('aria-pressed','true');
+      document.body.classList.toggle('doc', t.getAttribute('data-modo') === 'doc');
+      ajustarPie('proforma');
+      window.scrollTo(0,0);
+      return;
+    }
+
+    if((t = e.target.closest('.decide button'))){
+      var grupo = t.parentElement, fila = t.closest('tr');
+      var yaEstaba = t.getAttribute('aria-pressed') === 'true';
+      $$('button', grupo).forEach(function(b){ b.setAttribute('aria-pressed','false'); });
+      fila.classList.remove('dec-si','dec-no','dec-pend');
+      if(yaEstaba){                                  /* volver a pulsar deshace la decisión */
+        fila.classList.add('dec-pend');
+        $('.dec-txt', fila).textContent = 'Sin decisión';
+      } else {
+        t.setAttribute('aria-pressed','true');
+        var si = t.getAttribute('data-d') === 'si';
+        fila.classList.add(si ? 'dec-si' : 'dec-no');
+        $('.dec-txt', fila).textContent = si ? 'Aceptado' : 'Rechazado';
+      }
+      recalcular();
+      return;
+    }
+
+    if((t = e.target.closest('.quitar'))){
+      var sec = t.closest('.sec'), tr = t.closest('tr');
+      tr.remove();
+      renumerar(sec);
+      recalcular();
+      return;
+    }
+
+    if((t = e.target.closest('.mas-fila'))){ nuevaFila(t.closest('.sec')); return; }
+
+    if((t = e.target.closest('[data-sec]'))){
+      var id = t.getAttribute('data-sec');
+      marcarIndice(id);
+      var sec = document.getElementById(id);
+      if(sec){ sec.open = true; sec.scrollIntoView({behavior:'smooth', block:'start'}); }
+      return;
+    }
+
+    if(e.target.id === 'ocultar-interno'){ ponerInterno(false); return; }
+    if(e.target.id === 'ir-error'){
+      var mal = $('#modo-app .celda.mal');
+      if(mal) llevarA(mal.closest('.sec'), mal.closest('tr'));
+      return;
+    }
+    if(e.target.id === 'btn-notas'){
+      var on = document.body.classList.toggle('sin-notas');
+      e.target.setAttribute('aria-pressed', on ? 'false' : 'true');
+      return;
+    }
+
+    if((t = e.target.closest('.seg button'))){
+      $$('button', t.parentElement).forEach(function(b){ b.setAttribute('aria-pressed','false'); });
+      t.setAttribute('aria-pressed','true');
+    }
+  });
+
+  document.addEventListener('input', function(e){
+    var c = e.target.closest('.celda');
+    if(!c) return;
+    if(c.classList.contains('mal')){
+      var corregido = (c.getAttribute('data-f') === 'desc')
+        ? c.value.trim() !== ''
+        : num(c.value) > 0;
+      if(corregido){
+        c.classList.remove('mal');
+        c.removeAttribute('aria-invalid');
+        c.removeAttribute('aria-describedby');
+        var td = c.parentElement, msg = $('.msg-err', td);
+        if(msg){ msg.remove(); td.classList.remove('tiene-msg'); }
+      }
+    }
+    recalcular();
+  });
+
+  document.addEventListener('keydown', function(e){
+    if(e.key !== 'Enter') return;
+    var celda = e.target.closest('.items .celda');
+    if(!celda) return;
+    e.preventDefault();
+    var cuerpo = celda.closest('tbody'), fila = celda.closest('tr');
+    if(fila !== cuerpo.lastElementChild) return;        /* solo desde la última fila */
+    nuevaFila(celda.closest('.sec'));
+  });
+
+  /* Índice activo según la sección visible */
+  window.addEventListener('scroll', function(){
+    if(!$('#p-proforma').classList.contains('viva') || document.body.classList.contains('doc')) return;
+    var mejor = null, tope = 240;
+    $$('#modo-app .sec').forEach(function(s){
+      var r = s.getBoundingClientRect();
+      if(r.top <= tope) mejor = s.id;
+    });
+    if(mejor) marcarIndice(mejor);
+  }, {passive:true});
+
+  /* ---------------------------------------------------------------- arranque */
+  $('#sw-interno').addEventListener('change', function(){ ponerInterno(this.checked); });
+  construirBarraIndice();
+  guardarPlantillas();
+  recalcular();
+  revisarErrores(true);
+  marcarIndice('s-mo');
+  ir('proforma');
+})();
+</script>
+</body>
+</html>

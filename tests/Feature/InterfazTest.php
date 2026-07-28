@@ -38,7 +38,20 @@ class InterfazTest extends Fase0TestCase
         $admin = $this->crearUsuario('superadmin');
         $this->actingAs($admin)->get('/home')->assertOk()
             ->assertSee('Mi trabajo de hoy')
+            ->assertSee('Proformas')
+            ->assertSee('Módulo funcional')
             ->assertSee('Disponible en una fase posterior');
+    }
+
+    public function test_formulario_de_proforma_reune_la_hoja_en_una_pagina(): void
+    {
+        $usuario = $this->crearUsuario('jefe_taller');
+
+        $this->actingAs($usuario)->get(route('proformas.create'))->assertOk()
+            ->assertSee('PROFORMA DE SERVICIO')
+            ->assertSee('Servicio de Mano de Obra-LKW')
+            ->assertSee('Información interna de compras')
+            ->assertSee('Guardar borrador');
     }
 
     public function test_api_v1_ping(): void
