@@ -5,8 +5,11 @@ namespace Database\Seeders;
 use Illuminate\Database\Seeder;
 
 /**
- * Datos iniciales controlados. Idempotente: `php artisan db:seed` puede
- * ejecutarse sobre una base existente sin duplicar ni pisar personalizaciones.
+ * Datos de la primera instalación.
+ *
+ * No debe ejecutarse como parte de una actualización normal: algunos catálogos
+ * tienen valores iniciales que LKW puede personalizar después. Producción usa
+ * el comando protegido `lkw:bootstrap-inicial`; los upgrades usan solo migrate.
  */
 class DatabaseSeeder extends Seeder
 {

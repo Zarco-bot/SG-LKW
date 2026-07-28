@@ -3,15 +3,17 @@
 # NO reemplaza docker-compose.yml de desarrollo. No despliega por sí sola ni
 # contiene secretos: los secretos van en .env.production (fuera de Git).
 #
-#   Validar:   docker compose -f docker-compose.prod.yml config
-#   Migrar:    docker compose -f docker-compose.prod.yml --profile tools run --rm migrate
-#   Levantar:  docker compose -f docker-compose.prod.yml up -d
-#   Escalar:   docker compose -f docker-compose.prod.yml up -d --scale app=3 --scale worker=4
+#   Validar:   docker compose --env-file .env.production -f docker-compose.prod.yml config
+#   Primera instalación:
+#     docker compose --env-file .env.production -f docker-compose.prod.yml --profile tools run --rm bootstrap-inicial
+#   Actualizar una instalación existente:
+#     docker compose --env-file .env.production -f docker-compose.prod.yml --profile tools run --rm migrate
+#   Levantar:  docker compose --env-file .env.production -f docker-compose.prod.yml up -d
 #
 # Diferencias clave con desarrollo:
 #  - Imagen INMUTABLE (${APP_IMAGE}); sin bind mount del código.
-#  - PostgreSQL y S3 EXTERNOS/administrados (no hay servicios db/mailpit aquí).
-#  - Sin container_name en app/worker => se pueden levantar varias réplicas.
+#  - PostgreSQL EXTERNO/administrado (no hay servicios db/mailpit aquí).
+#  - Almacenamiento local compartido en un solo host hasta contratar S3.
 #  - Puerto solo interno (expose): detrás de un proxy/balanceador con TLS.
 #  - APP_DEBUG=false, cookies seguras, secretos solo por variables de entorno.
 #  - Migraciones como paso CONTROLADO (servicio 'migrate' con profile 'tools'),
@@ -19,12 +21,12 @@
 # ============================================================
 name: sg-lkw-prod
 
-x-imagen: &imagen ${APP_IMAGE:-sg-lkw:latest}
+x-imagen: &imagen ${APP_IMAGE:?Define APP_IMAGE con una etiqueta o digest inmutable}
 
 x-comun: &comun
   image: *imagen
   env_file:
-    - .env.production            # creado a partir de .env.example con valores reales
+    - ${ENV_FILE:-.env.production} # crear desde .env.production.example; fuera de Git
   environment:
     APP_ENV: production
     APP_DEBUG: "false"
@@ -38,6 +40,8 @@ services:
     <<: *comun
     expose:
       - "8080"                   # interno; el proxy/balanceador publica 443
+    volumes:
+      - importaciones:/var/www/html/storage/app/private/importaciones
     healthcheck:
       test: ["CMD-SHELL", "php -r \"exit(@file_get_contents('http://127.0.0.1:8080/health/ready') ? 0 : 1);\""]
       interval: 15s
@@ -45,12 +49,19 @@ services:
       retries: 5
       start_period: 20s
     deploy:
-      replicas: 2                # o: up --scale app=N
+      # Una réplica hasta contratar/configurar Storage S3 compartido.
+      replicas: 1
     networks: [sglkw]
 
   worker:
     <<: *comun
     command: php artisan queue:work --sleep=3 --tries=3 --max-time=3600 --backoff=10
+    user: www-data
+    depends_on:
+      app:
+        condition: service_healthy
+    volumes:
+      - importaciones:/var/www/html/storage/app/private/importaciones
     healthcheck:
       test: ["CMD-SHELL", "php artisan queue:monitor default >/dev/null 2>&1 || exit 1"]
       interval: 30s
@@ -58,7 +69,22 @@ services:
       retries: 3
       start_period: 20s
     deploy:
-      replicas: 2                # o: up --scale worker=N
+      replicas: 1
+    networks: [sglkw]
+
+  # Una sola réplica programa tareas; los workers escalables las consumen.
+  scheduler:
+    <<: *comun
+    command: php artisan schedule:work
+    user: www-data
+    healthcheck:
+      test: ["CMD-SHELL", "php artisan schedule:list >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    deploy:
+      replicas: 1
     networks: [sglkw]
 
   # Paso CONTROLADO de migraciones. No arranca con 'up' (profile tools).
@@ -66,11 +92,28 @@ services:
   #   docker compose -f docker-compose.prod.yml --profile tools run --rm migrate
   migrate:
     <<: *comun
+    user: www-data
     restart: "no"
     command: php artisan migrate --force
+    profiles: ["tools"]
+    networks: [sglkw]
+
+  # Se ejecuta UNA sola vez sobre una base nueva. Requiere que
+  # SEED_ADMIN_EMAIL/SEED_ADMIN_PASSWORD estén definidos temporalmente en
+  # .env.production. El comando se niega a sembrar si detecta datos previos.
+  bootstrap-inicial:
+    <<: *comun
+    user: www-data
+    restart: "no"
+    command: php artisan lkw:bootstrap-inicial --confirm=INICIALIZAR
     profiles: ["tools"]
     networks: [sglkw]
 
 networks:
   sglkw:
     driver: bridge
+
+volumes:
+  # Persistencia compartida para la importación asíncrona en un único host.
+  # Para escalar en varios hosts se reemplaza por S3 y su adaptador Laravel.
+  importaciones:

@@ -13,9 +13,8 @@ bash scripts/respaldo_db.sh
 # O una base concreta / archivo de salida a medida
 bash scripts/respaldo_db.sh sg_lkw backups/mi_respaldo.sql.gz
 
-# Dentro de Docker (equivalente directo)
-docker compose exec -T db pg_dump -U lkw --no-owner --no-privileges sg_lkw \
-  | gzip > backups/sg_lkw_$(date +%Y%m%d_%H%M%S).sql.gz
+# Para otro archivo de entorno:
+ENV_FILE=.env.production bash scripts/respaldo_db.sh
 ```
 
 - `pg_dump` es de **solo lectura**: no modifica la base de origen.
@@ -59,13 +58,16 @@ docker compose exec db psql -U lkw -d sg_lkw -c "SELECT count(*) FROM users;"
 docker compose exec db dropdb -U lkw sg_lkw_restore_test
 ```
 
-**Estado del ensayo:** aún **no ejecutado** en este entorno de construcción (no
-hay PostgreSQL disponible aquí). Debe correrse en tu máquina con Docker; los
-comandos de arriba son exactos. Registrar fecha, comandos y conteos observados.
+**Estado del ensayo:** ejecutado localmente el **28/07/2026** sobre PostgreSQL 16.
+El respaldo se descomprimió y restauró en una base distinta. La base principal
+no fue reemplazada ni modificada por el procedimiento.
 
 | Fecha | Respaldo | Base temporal | Conteos (suc/roles/users) | Original intacta | Resultado |
 |---|---|---|---|---|---|
-| _(pendiente)_ | | `sg_lkw_restore_test` | | | |
+| 28/07/2026 | `sg_lkw_verificacion_20260728_020006.sql.gz` · 10.552 bytes · SHA-256 `AE7CB01BB4171B1778973E1406C14C98B0AE0E038EDE4A307595315D738427F7` | `sg_lkw_restore_20260728_020006` | migraciones 22 · OS 0 · proformas 0 · sucursales 3 · usuarios 1 | Sí; conteos iguales | Correcto |
+
+La base restaurada se conservó temporalmente para revisión. El mismo ensayo debe
+repetirse en staging con datos representativos antes de producción.
 
 ## Objetivos de recuperación (propuesta)
 

@@ -1,24 +1,26 @@
 # Repositorio Git de SG-LKW
 
 El proyecto tiene su **propio** repositorio, independiente de cualquier proyecto
-anterior. El historial se conserva además en un bundle portable de respaldo:
+anterior. El bundle `sg-lkw-fase0.bundle` conserva el historial de la base
+original; el desarrollo actual continúa en el repositorio real.
 
     sg-lkw-fase0.bundle
 
 ## Estado actual
 
 El repositorio **está recuperado** dentro de la carpeta: existe `.git`, la rama
-activa es `main` y `git log --oneline` muestra el historial. Se recuperó de forma
+de trabajo es `codex/fase1-cierre` y `git log --oneline` muestra el historial. Se recuperó de forma
 segura desde el bundle **sin sobrescribir el código** (sin `git checkout -f` ni
 `git reset --hard`): se clonó el bundle en una carpeta temporal y se copió
 únicamente su `.git`. Cualquier diferencia entre el código actual y el último
 commit aparece normalmente en `git status`.
 
-Historial (de más reciente a inicial):
+Puntos de control principales:
 
 ```
-… Correcciones: worker (bootstrap/cache por contenedor), Git recuperado,
-  phpunit.pgsql hereda conexion, scripts de respaldo endurecidos, docs.
+1ca68fb Checkpoint: flujo funcional de proformas y OS fase 1.
+875097c Escalabilidad Fase 0.
+7a6b965 Correcciones Fase 0: worker, Git, PostgreSQL, respaldo y docs.
 8764439 Paginacion: vistas propias vendor.pagination.lkw / lkw-simple + pruebas.
 9ea22e1 Docker build: .dockerignore + limpieza de bootstrap/cache (--no-dev).
 97a0dec Estabilizacion base tecnica (Docker/PostgreSQL, worker, RolController).
@@ -43,11 +45,10 @@ Revisa las diferencias con `git diff` **antes** de decidir nada; NO uses
 `git checkout -f` sin comparar, para no descartar cambios posteriores. El bundle
 se conserva como respaldo (no lo borres).
 
-> El bundle `sg-lkw-fase0.bundle` **no** se regeneró en esta iteración a
-> propósito: se regenera después de verificar en tu entorno (worker en `Up`,
-> suite en SQLite y PostgreSQL, ensayo de restauración). Hasta entonces, el `.git`
-> recuperado + el commit local nuevo son la fuente de verdad; el bundle es el
-> respaldo del historial previo.
+El bundle de Fase 0 es histórico y no sustituye al repositorio actual. Después de
+cada entrega se genera un bundle nuevo fuera del repositorio y se verifica con
+`git bundle verify`. No hay remoto configurado, por lo que los commits y ese
+bundle son las copias locales disponibles.
 
 ## Flujo sugerido
 - Ramas: `main` (producción) · `develop` (integración) · `feature/*`.

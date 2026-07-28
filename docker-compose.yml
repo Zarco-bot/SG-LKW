@@ -68,6 +68,7 @@ services:
     image: sg-lkw-app:local
     container_name: sg-lkw-worker
     command: php artisan queue:work --sleep=3 --tries=3 --max-time=3600
+    user: www-data
     env_file:
       - .env
     depends_on:
@@ -87,6 +88,27 @@ services:
       - /var/www/html/bootstrap/cache
     # unless-stopped: queue:work con --max-time=3600 termina de forma limpia tras
     # una hora; Docker lo vuelve a levantar salvo que lo detengas expresamente.
+    restart: unless-stopped
+    networks: [sglkw]
+
+  # Ejecuta las tareas programadas (entre ellas, el latido que verifica que
+  # el worker consume trabajos reales). No contiene lógica de negocio propia.
+  scheduler:
+    build: .
+    image: sg-lkw-app:local
+    container_name: sg-lkw-scheduler
+    command: php artisan schedule:work
+    user: www-data
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - .:/var/www/html
+      - /var/www/html/vendor
+      - ./docker/opcache-dev.ini:/usr/local/etc/php/conf.d/zz-opcache-dev.ini:ro
+      - /var/www/html/bootstrap/cache
     restart: unless-stopped
     networks: [sglkw]
 

@@ -13,10 +13,10 @@
 - Toda verificación ocurre **en el servidor** (middleware `permiso:` en las
   rutas). Ocultar botones o ítems de menú es solo cosmético.
 
-## Catálogo de permisos (Fase 0)
+## Catálogo de permisos
 
-Solo existen los módulos de administración; los módulos de negocio añadirán sus
-permisos cuando se construyan.
+Además de la administración, el recorrido actual incorpora proformas, órdenes
+de servicio y parámetros globales.
 
 | Módulo | Acciones |
 |---|---|
@@ -25,6 +25,9 @@ permisos cuando se construyan.
 | `roles` | ver, crear, editar |
 | `sucursales` | ver, editar |
 | `auditoria` | ver |
+| `proformas` | ver, crear, editar, aceptar, anular, eliminar |
+| `ordenes_servicio` | ver, crear, editar, cerrar, reabrir, anular, aprobar_excepcion_ratio |
+| `parametros_proforma` | ver, editar |
 | `privilegios` | otorgar_nacional (privilegio especial) |
 
 `privilegios.otorgar_nacional` es especial: **no** se incluye en el comodín
@@ -42,10 +45,10 @@ siquiera un administrador de usuarios puede conceder alcance nacional.
 | Rol (slug) | Nombre | Alcance | Permisos iniciales | Activo |
 |---|---|---|---|---|
 | superadmin | Superadministrador | nacional | TODOS | sí |
-| gerente_general | Gerente General | nacional | panel.ver, usuarios.ver, roles.ver, sucursales.ver, auditoria.ver | sí |
+| gerente_general | Gerente General | nacional | administración de consulta + proformas.* + ordenes_servicio.* + parametros_proforma.* | sí |
 | gerente_servicios | Gerente de Servicios | nacional | panel.ver, usuarios.ver | sí |
 | jefe_administrativo | Jefe Administrativo Nacional | nacional | panel.ver, usuarios.*, sucursales.ver, auditoria.ver | sí |
-| jefe_taller | Jefe de Taller | sucursal | panel.ver | sí |
+| jefe_taller | Jefe de Taller | sucursal | proformas.* + ver/crear/editar/cerrar/reabrir/anular OS; **no** aprobar su propia excepción | sí |
 | tecnico | Técnico | sucursal | panel.ver | sí |
 | asistente_comercial | Asistente Administrativa Comercial | sucursal | panel.ver | sí |
 | ventas_repuestos | Ejecutivo de Ventas de Repuestos | sucursal | panel.ver | sí |

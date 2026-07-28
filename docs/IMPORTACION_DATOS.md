@@ -104,15 +104,15 @@ Ver `PRUEBAS_FASE_0.md`.
 
 ## Ejecución en segundo plano (worker de colas)
 
-> **Nota de estado:** el worker tuvo un error de arranque
+> **Estado verificado el 28/07/2026:** el worker tuvo un error de arranque
 > (`CollisionServiceProvider not found`) porque el bind mount de desarrollo le
 > exponía el `bootstrap/cache/packages.php` que la app genera **con**
 > dependencias de desarrollo, mientras la imagen del worker se construye con
 > `--no-dev`. Se corrigió dándole a cada contenedor su **propio** `bootstrap/cache`
 > (volumen anónimo en `docker-compose.yml`), sin mover `collision` a producción ni
-> quitar `--no-dev`. Debe **reverificarse** con `docker compose up -d --build`,
-> `docker compose ps` (worker en `Up`) y `docker compose logs worker` (sin el
-> error) antes de darlo por funcionando.
+> quitar `--no-dev`. La imagen fue reconstruida; worker y scheduler quedaron
+> `Up`, ejecutándose como `www-data`, sin jobs fallidos. El job de prueba produjo
+> un latido visible en `/health/worker`.
 
 `QUEUE_CONNECTION=database`; las tablas de colas (`jobs`, `failed_jobs`,
 `job_batches`) ya existen. El `docker-compose.yml` incluye un servicio

@@ -319,6 +319,11 @@ class ProformaController extends Controller
             $resultado,
             $resultadoNuevos
         ) {
+            if ($proforma->orden_servicio_id) {
+                OrdenServicio::whereKey($proforma->orden_servicio_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+            }
             $bloqueada = Proforma::with('ordenServicio')
                 ->whereKey($proforma->id)
                 ->lockForUpdate()
@@ -436,6 +441,11 @@ class ProformaController extends Controller
         $datos = $request->validate($reglas);
 
         DB::transaction(function () use ($request, $proforma, $datos) {
+            if ($proforma->orden_servicio_id) {
+                OrdenServicio::whereKey($proforma->orden_servicio_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+            }
             $bloqueada = Proforma::with('ordenServicio')
                 ->whereKey($proforma->id)
                 ->lockForUpdate()
@@ -520,6 +530,11 @@ class ProformaController extends Controller
         ]);
 
         DB::transaction(function () use ($request, $proforma, $datos) {
+            if ($proforma->orden_servicio_id) {
+                OrdenServicio::whereKey($proforma->orden_servicio_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+            }
             $bloqueada = Proforma::with('ordenServicio')
                 ->whereKey($proforma->id)
                 ->lockForUpdate()
@@ -562,6 +577,11 @@ class ProformaController extends Controller
         $proforma = $this->deSucursal($proforma);
 
         DB::transaction(function () use ($proforma) {
+            if ($proforma->orden_servicio_id) {
+                OrdenServicio::whereKey($proforma->orden_servicio_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+            }
             $bloqueada = Proforma::with('ordenServicio')
                 ->whereKey($proforma->id)
                 ->lockForUpdate()
@@ -1005,11 +1025,7 @@ class ProformaController extends Controller
 
     protected function ordenAdmiteAmpliaciones(OrdenServicio $orden): bool
     {
-        return in_array(
-            $orden->estado,
-            [OrdenServicio::ABIERTA, OrdenServicio::EN_MANTENIMIENTO],
-            true
-        );
+        return $orden->estado === OrdenServicio::EN_MANTENIMIENTO;
     }
 
     protected function ordenDeSucursal(OrdenServicio $orden): OrdenServicio

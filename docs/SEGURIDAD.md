@@ -1,4 +1,4 @@
-# Seguridad — Fase 0
+# Seguridad — plataforma y Fase 1
 
 ## Autenticacion
 - Contrasenas con **bcrypt** (`config/hashing.php`, cast `hashed`). Nunca en texto plano.
@@ -35,6 +35,20 @@ Cada registro guarda usuario/correo, accion, fecha/hora, IP, user-agent,
 resultado, sucursal activa y, en cambios sensibles, **datos anteriores y nuevos**.
 Es **solo lectura** desde la aplicacion (sin update/delete).
 
+Las transiciones de proforma/OS, solicitudes y decisiones de excepción, cierres
+y reaperturas también se registran. El documento final guarda un snapshot
+versionado con SHA-256 y el sistema verifica el hash antes de mostrarlo.
+
+## Controles del cierre de OS
+
+- Identidad aceptada en la Parte 1 bloqueada en la edición ordinaria.
+- Control optimista de versión para detectar dos ediciones simultáneas.
+- El jefe de taller no puede aprobar su propia excepción económica.
+- Proformas activas o decisiones pendientes impiden cerrar.
+- Reabrir invalida aprobaciones anteriores y conserva la versión cerrada previa.
+- La fórmula económica actual es provisional y no se habilita en producción
+  hasta aprobación escrita de LKW.
+
 ## Entradas y errores
 - Validacion en el servidor en cada formulario.
 - Paginas de error 403/404/419/429/500/503 **sin exponer** trazas ni informacion
@@ -46,7 +60,9 @@ Es **solo lectura** desde la aplicacion (sin update/delete).
 - Secretos solo por variables de entorno; `.env` fuera del repositorio.
 - Rotar `APP_KEY` y credenciales si se filtran; `previous_keys` permite rotacion.
 - HTTPS obligatorio en produccion (ver `docs/DESPLIEGUE.md`).
-- Revisar dependencias con `composer audit` (incluido en CI).
+- Revisar dependencias con `composer audit`. La consulta pública todavía está
+  pendiente de autorización y no existe un CI remoto configurado.
+- Worker y scheduler se ejecutan como `www-data`, no como root.
 
 ## Pendientes de seguridad para LKW
 - Datos SMTP reales (para que la recuperacion envie correos).

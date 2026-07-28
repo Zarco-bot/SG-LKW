@@ -1,8 +1,9 @@
 # Arquitectura de la base de datos
 
-La base será grande cuando LKW entregue su archivo definitivo. La Fase 0 deja
-una **arquitectura escalable** con la base técnica poblada y los cimientos para
-grandes volúmenes; **no** inventa la estructura de los módulos futuros.
+La base crecerá conforme LKW incorpore datos y módulos. La plataforma aplica
+actualmente **22 migraciones** portables y ya contiene la primera estructura de
+proformas y órdenes de servicio. Los apartados futuros no se inventan sin datos
+reales de LKW.
 
 ## Tablas de la Fase 0
 
@@ -21,6 +22,22 @@ grandes volúmenes; **no** inventa la estructura de los módulos futuros.
 | `auditoria` | Bitácora de solo lectura | FK `user_id`, `sucursal_id` | `user_id`, `accion`, `created_at` |
 | `lotes_importacion` | Lotes de importación | PK `id`; `hash_contenido` **único**; FK `sucursal_id`,`user_id` | `tipo`, `estado`, (`tipo`,`estado`) |
 | `errores_importacion` | Errores por fila | FK `lote_id` (cascade) | `lote_id` |
+
+## Tablas del recorrido de la Fase 1
+
+| Grupo | Propósito |
+|---|---|
+| `clientes`, `vehiculos`, `implementos` | Reutilizar datos del cliente y camión sin volver a escribirlos |
+| `parametros_proforma` | Versionar UT, C/UT y umbral vigentes para proformas nuevas |
+| `proformas`, `proforma_items` | Borradores, revisiones acumulativas e ítems aceptados/rechazados |
+| `proforma_aceptaciones` | Evidencia de aceptación registrada para cada revisión |
+| `ordenes_servicio` | Expediente editable, estado, diagnóstico, recepción, cierre y control de versión |
+| `orden_servicio_aprobaciones_ratio` | Solicitud y decisión gerencial de una excepción económica |
+| `orden_servicio_cierres` | Snapshot final versionado e inmutable con hash SHA-256 |
+
+La última proforma acumulativa aceptada es la fuente del total vigente; no se
+suman revisiones históricas. Los datos firmados de identidad quedan bloqueados
+en la edición ordinaria de la OS.
 
 ## Claves, relaciones y restricciones
 

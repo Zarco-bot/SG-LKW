@@ -16,13 +16,15 @@ set -e
 # El código se monta desde Windows en desarrollo y ese montaje reemplaza los
 # propietarios definidos durante el build. Normalizar antes y después de los
 # comandos Artisan evita que PHP-FPM pierda acceso a vistas compiladas y logs.
-mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs
+mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/app/private/importaciones
 chown -R www-data:www-data storage bootstrap/cache || true
 chmod -R ug+rwX storage bootstrap/cache || true
 
 if [ "${APP_ENV}" = "production" ]; then
     php artisan config:cache
-    php artisan route:cache
+    # Las rutas de salud usan closures deliberadamente simples y sin estado;
+    # Laravel no puede serializarlas en route:cache.
+    php artisan route:clear
     php artisan view:cache
 else
     php artisan optimize:clear || true

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ProformaItem;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Cálculos confiables de la proforma. El navegador da respuesta inmediata,
@@ -10,6 +11,8 @@ use App\Models\ProformaItem;
  */
 class CalculoProforma
 {
+    protected const MONTO_MAXIMO = 99999999999999.99;
+
     public function calcular(array $items, float $costoPorUt, float $descuento = 0): array
     {
         $normalizados = [];
@@ -34,6 +37,11 @@ class CalculoProforma
                 $total = round(($ut ?? 0) * $costoPorUt, 2);
             } else {
                 $total = round($cantidad * $precioUnitario, 2);
+            }
+            if (! is_finite($total) || $total > self::MONTO_MAXIMO) {
+                throw ValidationException::withMessages([
+                    'items' => 'El total de una línea supera el importe máximo admitido.',
+                ]);
             }
 
             $costoCompra = isset($item['costo_compra_unitario']) && $item['costo_compra_unitario'] !== ''
@@ -68,9 +76,23 @@ class CalculoProforma
                 ) ? $item['decision_cliente'] : 'pendiente',
             ];
 
+            if ($subtotal + $total > self::MONTO_MAXIMO) {
+                throw ValidationException::withMessages([
+                    'items' => 'El total de la proforma supera el importe máximo admitido.',
+                ]);
+            }
             $subtotal += $total;
             if ($tipo === 'repuesto' && $costoCompra !== null) {
-                $costoInternoRepuestos += round($cantidad * $costoCompra, 2);
+                $costoLinea = round($cantidad * $costoCompra, 2);
+                if (
+                    ! is_finite($costoLinea)
+                    || $costoInternoRepuestos + $costoLinea > self::MONTO_MAXIMO
+                ) {
+                    throw ValidationException::withMessages([
+                        'items' => 'El costo interno de repuestos supera el importe máximo admitido.',
+                    ]);
+                }
+                $costoInternoRepuestos += $costoLinea;
             }
         }
 
@@ -82,7 +104,8 @@ class CalculoProforma
             'descuento' => round($descuento, 2),
             'total' => round($subtotal - $descuento, 2),
             'costo_interno_repuestos' => round($costoInternoRepuestos, 2),
-            // La fórmula corporativa todavía no fue confirmada por LKW.
+            // El indicador final se calcula en la OS, cuando se conoce el
+            // costo interno completo del servicio y no solo los repuestos.
             'indicador_beneficio' => null,
         ];
     }

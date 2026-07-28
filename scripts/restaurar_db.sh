@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Restaura un respaldo en una base NUEVA y AISLADA. NUNCA sobre la base principal
 # ni sobre produccion.
 #
@@ -11,22 +11,32 @@
 #   - Rechaza si el destino es la base principal ($DB_DATABASE) o un nombre
 #     protegido (sg_lkw, postgres, template0/1) o parece de produccion (*prod*).
 #   - Rechaza si la base destino YA existe (para no pisar datos).
-set -euo pipefail
+set -eu
 
 ARCHIVO="${1:?Uso: restaurar_db.sh <archivo.sql.gz> <base_destino_nueva>}"
 DESTINO="${2:?Falta la base destino (debe ser NUEVA y distinta de la principal)}"
 
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-set -a; [ -f "$DIR/.env" ] && . "$DIR/.env"; set +a
+DIR="$(cd "$(dirname "$0")/.." && pwd)"
+ENV_FILE="${ENV_FILE:-$DIR/.env}"
+set -a; [ -f "$ENV_FILE" ] && . "$ENV_FILE"; set +a
 : "${DB_HOST:?Define DB_HOST (o .env)}"
 : "${DB_USERNAME:?Define DB_USERNAME (o .env)}"
 PORT="${DB_PORT:-5432}"
+export PGSSLMODE="${DB_SSLMODE:-prefer}"
 
 [ -f "$ARCHIVO" ] || { echo "ERROR: no existe el archivo de respaldo: $ARCHIVO"; exit 1; }
+case "$DESTINO" in
+    ''|[0-9]*|*[!A-Za-z0-9_]*)
+        echo "ABORTADO: nombre de base no válido. Usa letras, números y guion bajo; no empieces con número."
+        exit 2 ;;
+esac
+gzip -t "$ARCHIVO" || { echo "ERROR: el respaldo gzip esta dañado."; exit 1; }
+TMP_SQL="${TMPDIR:-/tmp}/sg_lkw_restore_$$.sql"
+trap 'rm -f "$TMP_SQL"' EXIT HUP INT TERM
+gunzip -c "$ARCHIVO" > "$TMP_SQL"
 
 # --- Protecciones contra restaurar sobre la base principal o produccion ---
-PROTEGIDAS=("${DB_DATABASE:-sg_lkw}" "sg_lkw" "postgres" "template0" "template1")
-for p in "${PROTEGIDAS[@]}"; do
+for p in "${DB_DATABASE:-sg_lkw}" sg_lkw postgres template0 template1; do
     if [ "$DESTINO" = "$p" ]; then
         echo "ABORTADO: '$DESTINO' es una base protegida (principal o del sistema)."
         echo "          Usa una base NUEVA, por ejemplo: sg_lkw_restore_test"
@@ -49,7 +59,11 @@ fi
 
 echo "Creando base NUEVA '$DESTINO' y restaurando desde '$ARCHIVO' ..."
 PGPASSWORD="${DB_PASSWORD:-}" createdb -h "$DB_HOST" -p "$PORT" -U "$DB_USERNAME" "$DESTINO"
-gunzip < "$ARCHIVO" | psql_ -v ON_ERROR_STOP=1 -d "$DESTINO"
+if ! psql_ -v ON_ERROR_STOP=1 -d "$DESTINO" -f "$TMP_SQL"; then
+    echo "ERROR: la restauracion fallo. Se elimina la base temporal incompleta."
+    PGPASSWORD="${DB_PASSWORD:-}" dropdb -h "$DB_HOST" -p "$PORT" -U "$DB_USERNAME" "$DESTINO" || true
+    exit 4
+fi
 
 echo "OK: restaurado en '$DESTINO'. La base principal ('${DB_DATABASE:-?}') NO fue modificada."
 echo "Verifica tablas y conteos. Para limpiar cuando termines:"

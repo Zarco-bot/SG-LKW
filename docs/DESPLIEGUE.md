@@ -1,4 +1,4 @@
-# Despliegue — Sistema de Gestion LKW (Fase 0)
+# Preparación de despliegue — SG-LKW
 
 Deja el proyecto listo para publicarse. No contrata ni activa servicios: la
 eleccion y el pago del proveedor, dominio y SMTP corresponden a LKW
@@ -15,7 +15,7 @@ eleccion y el pago del proveedor, dominio y SMTP corresponden a LKW
 
 Cada entorno tiene su propio `.env` con credenciales y base distintas.
 
-## Variables de produccion (minimas)
+## Variables mínimas de producción
 
 ```env
 APP_ENV=production
@@ -27,48 +27,83 @@ DB_HOST=<host BD gestionada>
 DB_DATABASE=sg_lkw
 DB_USERNAME=<usuario>
 DB_PASSWORD=<contrasena fuerte>          # solo en el panel del proveedor
+DB_SSLMODE=require
+TRUSTED_PROXIES=<IP-o-rango-del-proxy>
 SESSION_DRIVER=database
+SESSION_ENCRYPT=true
 SESSION_SECURE_COOKIE=true
-SEED_ADMIN_EMAIL=<correo real>
-SEED_ADMIN_PASSWORD=<contrasena fuerte de un solo uso>
-MAIL_MAILER=smtp                          # datos SMTP de LKW [PENDIENTE]
-FILESYSTEM_DISK=s3                         # credenciales cloud [PENDIENTE]
+CACHE_STORE=database
+QUEUE_CONNECTION=database
+MAIL_MAILER=smtp                         # datos SMTP de LKW [PENDIENTE]
+FILESYSTEM_DISK=local                    # inicio: una app y un worker en un host
+IMPORTACION_DISCO=importaciones
 ```
 
-## Pasos (cualquier proveedor)
+`SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` se agregan temporalmente solo para
+la primera instalación y se retiran después. La plantilla completa está en
+`.env.production.example`.
 
-1. Crear la BD PostgreSQL gestionada con copias automaticas diarias.
-2. Construir la imagen: `docker build -t sg-lkw .` (o el buildpack del proveedor).
-3. Definir las variables de entorno (seccion anterior).
-4. Ejecutar una vez, como paso de despliegue:
-   ```bash
-   php artisan migrate --force
-   php artisan db:seed --force        # con SEED_ADMIN_* ya definidos
-   php artisan config:cache && php artisan route:cache && php artisan view:cache
-   ```
-5. Verificar `https://<dominio>/health` (200) y `/health/ready` (200 = app + BD).
-6. Entrar con la cuenta admin, cambiar la contrasena, crear las cuentas reales.
-7. Configurar monitoreo (seccion Monitoreo).
+## Primera instalación
+
+1. Contratar PostgreSQL gestionado y crear una base vacía con TLS.
+2. Construir/publicar una imagen con una etiqueta o digest inmutable.
+3. Copiar `.env.production.example` como `.env.production`, fuera de Git.
+4. Definir temporalmente un correo y una contraseña fuerte para el administrador.
+5. Validar e inicializar:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml config
+docker compose --env-file .env.production -f docker-compose.prod.yml \
+  --profile tools run --rm bootstrap-inicial
+```
+
+El comando `lkw:bootstrap-inicial` migra y crea sucursales, permisos, roles,
+parámetros y administrador. Se niega a sembrar una base que ya contenga datos.
+Después se eliminan `SEED_ADMIN_*` del entorno y el administrador cambia su
+contraseña al ingresar.
+
+6. Levantar y comprobar:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d
+curl -f https://<dominio>/health/ready
+curl -f https://<dominio>/health/worker
+```
+
+## Actualizaciones
+
+Nunca se vuelve a ejecutar `db:seed` sobre una instalación operativa. Los roles
+y permisos pueden haber sido personalizados por LKW.
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml \
+  --profile tools run --rm migrate
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d
+```
+
+Respaldar antes, ejecutar migraciones una sola vez y conservar la imagen anterior
+para una reversión. Si una migración dañó datos, restaurar en una base nueva y
+seguir el procedimiento de `BACKUP_Y_RESTAURACION.md`.
 
 ## Configuracion de produccion escalable (`docker-compose.prod.yml`)
 
-Se incluye una configuracion de produccion **separada** (no reemplaza la de
-desarrollo), pensada para crecer. Diferencias: imagen **inmutable** (`APP_IMAGE`)
-sin bind mount, PostgreSQL y S3 **externos**, **sin `container_name`** (permite
-replicas), puerto solo interno (detras de proxy/balanceador con TLS),
+Se incluye una configuración de producción **separada**. Usa una imagen
+**inmutable** (`APP_IMAGE`) sin bind mount, PostgreSQL externo, puerto solo
+interno detrás de un proxy con TLS,
 `APP_DEBUG=false`, cookies seguras, `LOG_CHANNEL=stderr`, healthcheck contra
 `/health/ready` y `restart: unless-stopped`. Secretos solo por variables
 (`.env.production`, fuera de Git).
 
 ```bash
-docker compose -f docker-compose.prod.yml config          # validar
-docker compose -f docker-compose.prod.yml --profile tools run --rm migrate   # migraciones (paso controlado)
-docker compose -f docker-compose.prod.yml up -d           # levantar
-docker compose -f docker-compose.prod.yml up -d --scale app=3 --scale worker=4   # escalar
+docker compose --env-file .env.production -f docker-compose.prod.yml config
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d
 ```
 
-**Las migraciones NO corren en el arranque de cada replica**: se ejecutan una
-sola vez con el servicio `migrate` (profile `tools`) antes de conmutar el trafico.
+El inicio aprobado es **una app, un worker y un scheduler en un solo host**, con
+un volumen privado compartido para importaciones. No se debe aumentar el número
+de réplicas ni repartirlas entre hosts hasta instalar el adaptador S3 de Laravel
+y probar almacenamiento compartido. S3 está preparado como evolución, no
+contratado ni habilitado.
 
 ### Actualizacion y reversion (con imagen inmutable)
 - **Actualizar:** construir y etiquetar la imagen (`sg-lkw:<version>`), publicar,
@@ -78,24 +113,18 @@ sola vez con el servicio `migrate` (profile `tools`) antes de conmutar el trafic
   una migracion daño datos, restaurar el ultimo respaldo (ver
   `BACKUP_Y_RESTAURACION.md`). Por eso: respaldo **antes** de cada despliegue.
 
-## Comparacion de proveedores
+## Opciones de servicios (sin contratar)
 
-| | Render | DigitalOcean App Platform / Droplet | AWS (Lightsail/ECS + RDS) |
-|---|---|---|---|
-| Simplicidad (1 persona) | Muy alta | Alta | Media |
-| PostgreSQL gestionado | Si | Si | RDS |
-| HTTPS automatico | Si | Si (App Platform) | Config (ALB/ACM) |
-| Escalado | Sencillo | Sencillo | Amplio |
-| Costo inicial | Bajo | Bajo/Medio | Medio |
-
-Recomendacion para empezar: **Render o DigitalOcean App Platform** por simplicidad
-para un solo desarrollador; migrable a AWS si el crecimiento lo exige. La eleccion
-y el costo los decide LKW (ver `DECISIONES_PENDIENTES_LKW.md`).
+La comparación vigente, los precios consultados y la recomendación inicial están
+en `MONITOREO_Y_SERVICIOS_EXTERNOS.md`. LKW debe confirmar proveedor, dominio,
+retención, buzones y presupuesto antes de cualquier contratación.
 
 ## Actualizacion y reversion a una version estable
 
-- **Actualizar:** etiquetar la version (`git tag vX.Y`), construir la imagen,
-  aplicar `php artisan migrate --force` y cachear config/rutas/vistas. Mantener
+- **Actualizar:** etiquetar la versión (`git tag vX.Y`), construir la imagen,
+  aplicar el servicio `migrate`; el contenedor cachea configuración y vistas.
+  Las rutas de salud usan closures y por eso se mantienen sin `route:cache`.
+  Mantener
   compatibilidad de migraciones (no destructivas) para poder revertir.
 - **Reversion:** volver a la imagen/etiqueta anterior estable y, si una migracion
   rompio datos, restaurar el ultimo respaldo (ver `BACKUP_Y_RESTAURACION.md`).
@@ -114,6 +143,9 @@ y el costo los decide LKW (ver `DECISIONES_PENDIENTES_LKW.md`).
   (ver `PRUEBAS_FASE_0.md`). No se afirma soportado hasta ejecutar esa prueba.
 
 ## Monitoreo y logs
-- `GET /health` conectado a un monitor externo (UptimeRobot u otro [PENDIENTE]).
-- `LOG_CHANNEL=daily`, `LOG_LEVEL=warning` en produccion; sin datos sensibles.
-- Auditoria funcional en Administracion > Auditoria.
+- `/health/ready` para aplicación + base de datos.
+- `/health/worker` para actividad del proceso en segundo plano.
+- `LOG_CHANNEL=stderr`, `LOG_LEVEL=warning` para que el host recolecte los logs.
+- Auditoría funcional en Administración > Auditoría.
+- Alertas, heartbeat de respaldo y retención: ver
+  `MONITOREO_Y_SERVICIOS_EXTERNOS.md`.

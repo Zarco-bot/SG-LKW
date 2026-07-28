@@ -19,7 +19,7 @@ class PermisoSeeder extends Seeder
         'sucursales' => ['Sucursales',                 ['ver', 'editar']],
         'auditoria' => ['Bitacora de auditoria',      ['ver']],
         'proformas' => ['Proformas de servicio',       ['ver', 'crear', 'editar', 'aceptar', 'anular', 'eliminar']],
-        'ordenes_servicio' => ['Ordenes de servicio', ['ver', 'crear', 'editar', 'cerrar', 'reabrir', 'anular']],
+        'ordenes_servicio' => ['Ordenes de servicio', ['ver', 'crear', 'editar', 'cerrar', 'reabrir', 'anular', 'aprobar_excepcion_ratio']],
         'parametros_proforma' => ['Parametros globales de proforma', ['ver', 'editar']],
         // Privilegios especiales que NO se otorgan con el comodin usuarios.*:
         // otorgar_nacional permite conceder alcance nacional a otros usuarios.
@@ -39,6 +39,7 @@ class PermisoSeeder extends Seeder
         'eliminar' => 'Eliminar borradores',
         'cerrar' => 'Cerrar',
         'reabrir' => 'Reabrir',
+        'aprobar_excepcion_ratio' => 'Aprobar excepción de indicador',
         'otorgar_nacional' => 'Otorgar alcance nacional',
     ];
 

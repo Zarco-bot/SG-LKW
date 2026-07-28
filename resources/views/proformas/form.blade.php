@@ -456,8 +456,8 @@
                     <div class="pf-amount-words"><b>Son:</b><span id="totalEnPalabras">Total calculado por el sistema.</span></div>
                     <div class="pf-profit-box no-print">
                         <span>Indicador interno de beneficio</span>
-                        <strong>Por definir</strong>
-                        <small>No se aplica ninguna fórmula ni bloqueo hasta que LKW confirme el cálculo corporativo.</small>
+                        <strong>Se calcula al cerrar la OS</strong>
+                        <small>Referencia provisional: total aprobado ÷ costo total interno. La fórmula definitiva será confirmada por LKW antes de producción.</small>
                     </div>
                 </section>
 

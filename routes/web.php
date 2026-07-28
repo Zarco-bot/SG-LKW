@@ -9,11 +9,13 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordCambioController;
 use App\Http\Controllers\Auth\PasswordRecuperacionController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\OrdenServicioAprobacionRatioController;
 use App\Http\Controllers\OrdenServicioController;
+use App\Http\Controllers\OrdenServicioDocumentoController;
+use App\Http\Controllers\OrdenServicioEstadoController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\ProformaController;
 use App\Http\Controllers\SucursalSesionController;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -25,22 +27,10 @@ use Illuminate\Support\Facades\Route;
 | - Flujo obligatorio: login -> sucursal.activa -> home. El middleware
 |   'sucursal.activa' se aplica solo a las rutas operativas (home, admin).
 | - /health (liveness) lo provee el framework (withRouting health: '/health').
-| - /health/ready (readiness) comprueba ademas la conexion a la base de datos,
-|   para que un balanceador solo envie trafico a instancias realmente listas.
+| - /health/ready y /health/worker se cargan sin sesión desde routes/health.php.
 */
 
 Route::get('/', fn () => auth()->check() ? redirect()->route('home') : redirect()->route('login'));
-
-// Readiness: aplicacion + base de datos. Publico (sin sesion), para health checks.
-Route::get('/health/ready', function () {
-    try {
-        DB::connection()->getPdo();
-
-        return response()->json(['estado' => 'ok', 'bd' => 'ok'], 200);
-    } catch (Throwable $e) {
-        return response()->json(['estado' => 'degradado', 'bd' => 'sin_conexion'], 503);
-    }
-})->name('health.ready');
 
 // ==================== INVITADO (sin sesion) ====================
 Route::middleware('guest')->group(function () {
@@ -111,10 +101,79 @@ Route::middleware('auth')->group(function () {
         Route::middleware('permiso:ordenes_servicio.ver')->group(function () {
             Route::get('/ordenes-servicio', [OrdenServicioController::class, 'index'])
                 ->name('ordenes-servicio.index');
+            Route::get(
+                '/ordenes-servicio/{ordenServicio}/documentos/{cierre}',
+                [OrdenServicioDocumentoController::class, 'show']
+            )
+                ->whereNumber('ordenServicio')
+                ->whereNumber('cierre')
+                ->name('ordenes-servicio.documentos.show');
             Route::get('/ordenes-servicio/{ordenServicio}', [OrdenServicioController::class, 'show'])
                 ->whereNumber('ordenServicio')
                 ->name('ordenes-servicio.show');
         });
+        Route::middleware('permiso:ordenes_servicio.editar')->group(function () {
+            Route::get(
+                '/ordenes-servicio/{ordenServicio}/editar',
+                [OrdenServicioController::class, 'edit']
+            )
+                ->whereNumber('ordenServicio')
+                ->name('ordenes-servicio.edit');
+            Route::put(
+                '/ordenes-servicio/{ordenServicio}',
+                [OrdenServicioController::class, 'update']
+            )
+                ->whereNumber('ordenServicio')
+                ->name('ordenes-servicio.update');
+            Route::post(
+                '/ordenes-servicio/{ordenServicio}/iniciar-mantenimiento',
+                [OrdenServicioEstadoController::class, 'iniciarMantenimiento']
+            )
+                ->whereNumber('ordenServicio')
+                ->name('ordenes-servicio.iniciar-mantenimiento');
+        });
+        Route::middleware('permiso:ordenes_servicio.cerrar')->group(function () {
+            Route::post(
+                '/ordenes-servicio/{ordenServicio}/preparar-cierre',
+                [OrdenServicioEstadoController::class, 'prepararCierre']
+            )
+                ->whereNumber('ordenServicio')
+                ->name('ordenes-servicio.preparar-cierre');
+            Route::post(
+                '/ordenes-servicio/{ordenServicio}/solicitar-excepcion-ratio',
+                [OrdenServicioAprobacionRatioController::class, 'solicitar']
+            )
+                ->whereNumber('ordenServicio')
+                ->name('ordenes-servicio.excepcion-ratio.solicitar');
+            Route::post(
+                '/ordenes-servicio/{ordenServicio}/cerrar',
+                [OrdenServicioEstadoController::class, 'cerrar']
+            )
+                ->whereNumber('ordenServicio')
+                ->name('ordenes-servicio.cerrar');
+        });
+        Route::post(
+            '/ordenes-servicio/{ordenServicio}/excepciones/{aprobacion}/resolver',
+            [OrdenServicioAprobacionRatioController::class, 'resolver']
+        )
+            ->whereNumber('ordenServicio')
+            ->whereNumber('aprobacion')
+            ->middleware('permiso:ordenes_servicio.aprobar_excepcion_ratio')
+            ->name('ordenes-servicio.excepcion-ratio.resolver');
+        Route::post(
+            '/ordenes-servicio/{ordenServicio}/volver-mantenimiento',
+            [OrdenServicioEstadoController::class, 'volverMantenimiento']
+        )
+            ->whereNumber('ordenServicio')
+            ->middleware('permiso:ordenes_servicio.reabrir')
+            ->name('ordenes-servicio.volver-mantenimiento');
+        Route::post(
+            '/ordenes-servicio/{ordenServicio}/anular',
+            [OrdenServicioEstadoController::class, 'anular']
+        )
+            ->whereNumber('ordenServicio')
+            ->middleware('permiso:ordenes_servicio.anular')
+            ->name('ordenes-servicio.anular');
         Route::post(
             '/proformas/{proforma}/orden-servicio',
             [OrdenServicioController::class, 'storeDesdeProforma']

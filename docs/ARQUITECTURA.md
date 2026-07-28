@@ -1,10 +1,10 @@
-# Arquitectura — Sistema de Gestion LKW (Fase 0)
+# Arquitectura — Sistema de Gestión LKW
 
 ## Estilo
 
-Monolito **modular** sobre Laravel 11 (MVC + servicios + middleware). Cada area
-de negocio futura sera un modulo (conjunto de controladores, rutas con permisos,
-vistas y pruebas) que se apoya en la misma plataforma de acceso construida aqui.
+Monolito **modular** sobre Laravel 11 (MVC + servicios + middleware). La
+plataforma común sostiene autenticación, sucursales y permisos; la Fase 1 añade
+el módulo de proformas y órdenes de servicio sin duplicar esa infraestructura.
 
 ## Diagrama de componentes
 
@@ -17,9 +17,9 @@ flowchart TD
         Api[API /api/v1 - integraciones futuras]
         MW[Middleware: auth, VerificarEstadoCuenta,\nRequiereSucursalActiva, VerificarPermiso]
         Gate[Gate dinamico modulo.accion]
-        Ctrl[Controladores: Auth, Sucursal, Admin, Home]
-        Svc[Servicios: RegistroAuditoria]
-        Modelos[Eloquent: User, Rol, Permiso, Sucursal, Auditoria]
+        Ctrl[Controladores: Auth, Sucursal, Admin, Proforma, OrdenServicio]
+        Svc[Servicios: RegistroAuditoria, CalculoProforma, CierreOrdenServicio]
+        Modelos[Eloquent: acceso, clientes, proformas, OS, cierres]
     end
 
     Web --> MW --> Ctrl --> Modelos
@@ -27,7 +27,7 @@ flowchart TD
     Ctrl --> Svc --> Modelos
     Modelos -->|PDO pgsql| DB[(PostgreSQL)]
     Svc --> DB
-    App --> Files[(Almacenamiento S3\nfotos - fase futura)]
+    App --> Files[(Storage privado\nS3 como evolución)]
     App --> Mail[SMTP - recuperacion]
     Monitor[/health/] --- App
 ```
@@ -63,7 +63,8 @@ sequenceDiagram
 - **Autorizacion:** `Gate::before` resuelve `modulo.accion` contra los permisos
   del rol; superadmin pasa todo.
 - **Controladores:** validan entrada, aplican reglas y delegan.
-- **Servicios:** `RegistroAuditoria` es el punto unico de escritura de la bitacora.
+- **Servicios:** `RegistroAuditoria`, cálculo de proformas y cierre versionado de
+  la Orden de Servicio.
 - **Modelos (Eloquent):** entidades y relaciones; borrado logico; helpers de
   permiso y alcance en `User`.
 - **Datos:** PostgreSQL (produccion/dev), SQLite en memoria (pruebas).
@@ -89,7 +90,7 @@ app/
   Listeners/                AuditoriaEventosAuth
   Models/                   User, Rol, Permiso, Sucursal, Auditoria
   Providers/                App, Auth (Gate dinamico)
-  Services/                 RegistroAuditoria
+  Services/                 RegistroAuditoria, CalculoProforma, CierreOrdenServicio
 config/                     app, database, session, auth, hashing, lkw, ...
 database/migrations|seeders
 resources/views/            layouts, auth, sucursal, admin, errors, components
@@ -102,18 +103,18 @@ docs/                       esta documentacion
 
 ## Escalabilidad y estado (sin estado local)
 
-El monolito está preparado para ejecutarse en **varias instancias** sin
-reconstruirse. El estado NO vive en el disco de una instancia:
+El monolito separa el estado de aplicación de su código. El primer despliegue
+usa una instancia y un worker en el mismo host:
 
 - **Sesiones, caché y colas** por configuración (`SESSION_DRIVER`, `CACHE_STORE`,
   `QUEUE_CONNECTION`): `database` al inicio, `redis` en el nivel medio. El código
   usa las fachadas, no un driver concreto.
-- **Archivos** con `Storage` (disco local privado en dev; S3 en prod vía
-  `FILESYSTEM_DISK`/`IMPORTACION_DISCO`). Ninguna instancia depende de archivos
-  temporales de otra; los importadores leen/escriben por `Storage`.
+- **Archivos** con `Storage`: disco local privado compartido al inicio. Antes de
+  usar varios hosts se instala el adaptador S3 y se valida el acceso compartido.
 - **Configuración y secretos** por variables de entorno.
 - **Logs** a `stderr` en producción (`LOG_CHANNEL=stderr`) para el recolector.
-- **Salud:** `/health` (liveness) y `/health/ready` (readiness: app + BD).
+- **Salud:** `/health` (liveness), `/health/ready` (app + BD) y
+  `/health/worker` (actividad del worker), sin sesiones ni cookies.
 
 Ruta de crecimiento, indicadores y qué no hacer: `ESCALABILIDAD.md`. Producción
 escalable: `docker-compose.prod.yml` y `DESPLIEGUE.md`.

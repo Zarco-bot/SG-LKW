@@ -127,7 +127,10 @@ class OrdenServicioFlujoTest extends Fase0TestCase
             ])->assertRedirect();
 
         $this->actingAs($jefe)
-            ->post(route('proformas.ampliacion.crear', $orden))
+            ->post(route('ordenes-servicio.iniciar-mantenimiento', $orden))
+            ->assertRedirect();
+        $this->actingAs($jefe)
+            ->post(route('proformas.ampliacion.crear', $orden->fresh()))
             ->assertRedirect();
 
         $ampliacion = $this->ampliacionDe($orden);
@@ -254,7 +257,10 @@ class OrdenServicioFlujoTest extends Fase0TestCase
         [$jefe, , $orden] = $this->crearOrdenDesdeParteUno();
 
         $this->actingAs($jefe)
-            ->post(route('proformas.ampliacion.crear', $orden))
+            ->post(route('ordenes-servicio.iniciar-mantenimiento', $orden))
+            ->assertRedirect();
+        $this->actingAs($jefe)
+            ->post(route('proformas.ampliacion.crear', $orden->fresh()))
             ->assertRedirect();
         $primera = $this->ampliacionDe($orden);
 
@@ -403,6 +409,10 @@ class OrdenServicioFlujoTest extends Fase0TestCase
     {
         [$jefeCbb, , $orden] = $this->crearOrdenDesdeParteUno('CBB');
 
+        $this->actingAs($jefeCbb)
+            ->post(route('proformas.ampliacion.crear', $orden))
+            ->assertStatus(409);
+
         $jefeLpz = $this->crearUsuario('jefe_taller', 'LPZ');
         $this->actingAs($jefeLpz)
             ->post(route('proformas.ampliacion.crear', $orden))
@@ -473,6 +483,15 @@ class OrdenServicioFlujoTest extends Fase0TestCase
         $this->actingAs($jefe)
             ->get(route('ordenes-servicio.show', $orden))
             ->assertOk()
+            ->assertSee('Iniciar el mantenimiento')
+            ->assertDontSee('Nueva proforma adicional');
+
+        $this->actingAs($jefe)
+            ->post(route('ordenes-servicio.iniciar-mantenimiento', $orden))
+            ->assertRedirect();
+        $this->actingAs($jefe)
+            ->get(route('ordenes-servicio.show', $orden->fresh()))
+            ->assertOk()
             ->assertSee('Nueva proforma adicional');
     }
 
@@ -516,6 +535,13 @@ class OrdenServicioFlujoTest extends Fase0TestCase
 
     protected function crearAmpliacion(User $jefe, OrdenServicio $orden): Proforma
     {
+        if ($orden->estado === OrdenServicio::ABIERTA) {
+            $this->actingAs($jefe)
+                ->post(route('ordenes-servicio.iniciar-mantenimiento', $orden))
+                ->assertRedirect();
+            $orden->refresh();
+        }
+
         $this->actingAs($jefe)
             ->post(route('proformas.ampliacion.crear', $orden))
             ->assertRedirect();

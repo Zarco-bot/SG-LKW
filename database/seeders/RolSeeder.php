@@ -8,12 +8,12 @@ use Illuminate\Database\Seeder;
 
 /**
  * Perfiles iniciales (los 12 actores de LKW). Los permisos aqui son una
- * PROPUESTA de la Fase 0, editable desde Administracion > Roles y permisos;
+ * PROPUESTA provisional, editable desde Administracion > Roles y permisos;
  * la lista de roles puede ampliarse sin reprogramar.
  *
- * En la Fase 0 solo existen modulos de administracion, por eso la mayoria de
- * roles operativos tienen unicamente 'panel.ver': ganaran permisos cuando sus
- * modulos se construyan en fases posteriores.
+ * El Gerente General y el Jefe de Taller reciben los permisos del recorrido de
+ * proformas y OS. Los demas perfiles permanecen en consulta hasta que LKW
+ * confirme los usuarios reales de cada fase.
  */
 class RolSeeder extends Seeder
 {
@@ -23,7 +23,16 @@ class RolSeeder extends Seeder
         'gerente_general' => ['Gerente General',                 'nacional', false, true,  ['panel.ver', 'usuarios.ver', 'roles.ver', 'sucursales.ver', 'auditoria.ver', 'proformas.*', 'ordenes_servicio.*', 'parametros_proforma.*']],
         'gerente_servicios' => ['Gerente de Servicios',            'nacional', false, true,  ['panel.ver', 'usuarios.ver']],
         'jefe_administrativo' => ['Jefe Administrativo Nacional',    'nacional', false, true,  ['panel.ver', 'usuarios.*', 'sucursales.ver', 'auditoria.ver']],
-        'jefe_taller' => ['Jefe de Taller',                  'sucursal', false, true,  ['panel.ver', 'proformas.*', 'ordenes_servicio.*']],
+        'jefe_taller' => ['Jefe de Taller',                  'sucursal', false, true,  [
+            'panel.ver',
+            'proformas.*',
+            'ordenes_servicio.ver',
+            'ordenes_servicio.crear',
+            'ordenes_servicio.editar',
+            'ordenes_servicio.cerrar',
+            'ordenes_servicio.reabrir',
+            'ordenes_servicio.anular',
+        ]],
         'tecnico' => ['Tecnico',                         'sucursal', false, true,  ['panel.ver']],
         'asistente_comercial' => ['Asistente Administrativa Comercial', 'sucursal', false, true, ['panel.ver']],
         'ventas_repuestos' => ['Ejecutivo de Ventas de Repuestos', 'sucursal', false, true, ['panel.ver']],
@@ -63,11 +72,27 @@ class RolSeeder extends Seeder
         // ningún permiso configurado por LKW.
         $asignacionesFase1 = [
             'gerente_general' => ['proformas.*', 'ordenes_servicio.*', 'parametros_proforma.*'],
-            'jefe_taller' => ['proformas.*', 'ordenes_servicio.*'],
+            'jefe_taller' => [
+                'proformas.*',
+                'ordenes_servicio.ver',
+                'ordenes_servicio.crear',
+                'ordenes_servicio.editar',
+                'ordenes_servicio.cerrar',
+                'ordenes_servicio.reabrir',
+                'ordenes_servicio.anular',
+            ],
         ];
         foreach ($asignacionesFase1 as $rolSlug => $permisos) {
             Rol::where('slug', $rolSlug)->first()?->permisos()
                 ->syncWithoutDetaching($this->resolver($permisos, $todos));
+        }
+
+        // Separación de funciones: el jefe de taller puede solicitar una
+        // excepción, pero nunca aprobar su propia decisión no rentable.
+        $permisoExcepcion = $todos['ordenes_servicio.aprobar_excepcion_ratio'] ?? null;
+        if ($permisoExcepcion) {
+            Rol::where('slug', 'jefe_taller')->first()?->permisos()
+                ->detach($permisoExcepcion);
         }
     }
 

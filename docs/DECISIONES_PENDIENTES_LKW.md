@@ -1,7 +1,8 @@
 # Decisiones y datos pendientes de LKW
 
-Nada de esto impide que la Fase 0 esté operativa: todo quedó configurable y
-documentado. Estos puntos requieren información, aprobación o presupuesto de LKW.
+La plataforma y el recorrido desarrollado pueden probarse en local. Los puntos
+siguientes requieren información, aprobación o presupuesto de LKW antes de
+declarar el uso productivo definitivo.
 
 ## Credenciales y servicios (LKW aprueba y costea)
 - [ ] Proveedor cloud y plan (Render / DigitalOcean / AWS u otro).
@@ -22,26 +23,54 @@ documentado. Estos puntos requieren información, aprobación o presupuesto de L
 - [ ] Política definitiva de contraseñas si difiere de la propuesta.
 - [ ] Nombre/correo de la cuenta de administración real de producción.
 
+## Regla económica de cierre — bloqueante para producción
+
+- [ ] Confirmar la fórmula exacta del **indicador de beneficio** y qué conceptos
+      forman el costo interno.
+- [ ] Confirmar si el límite admite un resultado **igual a 2,00** (`>= 2,00`) o
+      debe ser estrictamente **mayor a 2,00** (`> 2,00`).
+- [ ] Confirmar quién puede modificar los costos internos y qué respaldo exige
+      una excepción no rentable.
+
+En desarrollo se utiliza provisionalmente `total cobrado ÷ costo total interno`
+y se admite `>= 2,00`. Esa regla está señalizada como provisional en la
+interfaz. **No se debe habilitar el cierre de OS en producción hasta que LKW la
+apruebe por escrito.**
+
+## Campos y documentos de la Fase 1
+
+- [ ] Confirmar si la Parte 3 termina en “lista para facturación” o incluye
+      entrega física, fecha/hora, kilometraje/horas de salida y conformidad.
+- [ ] Confirmar si el documento final requiere firma de conformidad del cliente
+      y nombres del jefe de taller y técnico responsable.
+- [ ] Definir si el inventario de recepción será el resumen actual de 20 grupos
+      o el control exacto por componente y lado del formato histórico.
+- [ ] Mapear garantías/retrabajos, gastos diversos, posición VW y código SAP.
+- [ ] Definir el mecanismo definitivo de aceptación remota del cliente
+      (registro interno, enlace personal u otro).
+
 ## El archivo definitivo de datos
 - [ ] LKW entregará un archivo con muchos apartados y datos. De él dependen las
       tablas y relaciones de los módulos de negocio (Fase 1+). El procedimiento
       de análisis y migración está en `BASE_DE_DATOS.md` e `IMPORTACION_DATOS.md`;
       **no se inventó** la estructura definitiva.
 
-## Verificaciones locales pendientes (con Docker en tu máquina)
-- [ ] **Reverificar el worker** tras el arreglo del `bootstrap/cache` por
-      contenedor: `docker compose up -d --build`, `docker compose ps` (worker en
-      `Up`) y `docker compose logs worker` (sin `CollisionServiceProvider`).
-- [ ] Ejecutar la suite completa contra **PostgreSQL `lkw_test`**
-      (`phpunit.pgsql.xml`) — ver `PRUEBAS_FASE_0.md`.
-- [ ] **Ensayo de respaldo→restauración** en base temporal `sg_lkw_restore_test`
-      — ver `BACKUP_Y_RESTAURACION.md`.
+## Verificaciones locales completadas el 28/07/2026
+
+- [x] Worker y scheduler activos como usuario `www-data`; cola sin fallos.
+- [x] `/health/ready` y `/health/worker` responden 200 sin crear sesión.
+- [x] Suite completa en SQLite y PostgreSQL: 111 pruebas y 639 aserciones.
+- [x] Respaldo y restauración en una base separada, con conteos coincidentes.
+- [x] Imagen reconstruida y arranque efímero verificado en modo producción.
+- [x] Configuración `docker-compose.prod.yml` validada.
 
 ## Verificaciones que requieren infraestructura de LKW
 - [ ] Prueba de carga de **200 usuarios** en staging (`scripts/k6/carga.js`).
 - [ ] Ensayo de restauración en **staging** con datos representativos.
 - [ ] Pipeline de CI completo (Pint, `composer audit`, migraciones PostgreSQL)
       en el repositorio remoto de LKW.
+- [ ] Auditoría pública de dependencias con `composer audit` (requiere permitir
+      la consulta al servicio externo de Composer/Packagist).
 
 ## Aceptación (cierre de Fase 0)
 - [ ] **UAT con las tres sucursales** (LPZ / CBB / SCZ): usuarios reales validan

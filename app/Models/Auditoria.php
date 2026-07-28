@@ -87,5 +87,21 @@ class Auditoria extends Model
 
     public const ORDEN_SERVICIO_CREADA = 'orden_servicio_creada';
 
+    public const ORDEN_SERVICIO_EDITADA = 'orden_servicio_editada';
+
+    public const ORDEN_SERVICIO_MANTENIMIENTO = 'orden_servicio_mantenimiento';
+
+    public const ORDEN_SERVICIO_LISTA_CIERRE = 'orden_servicio_lista_cierre';
+
+    public const ORDEN_SERVICIO_EXCEPCION_SOLICITADA = 'orden_servicio_excepcion_solicitada';
+
+    public const ORDEN_SERVICIO_EXCEPCION_RESUELTA = 'orden_servicio_excepcion_resuelta';
+
+    public const ORDEN_SERVICIO_CERRADA = 'orden_servicio_cerrada';
+
+    public const ORDEN_SERVICIO_REABIERTA = 'orden_servicio_reabierta';
+
+    public const ORDEN_SERVICIO_ANULADA = 'orden_servicio_anulada';
+
     public const PROFORMA_AMPLIACION_CREADA = 'proforma_ampliacion_creada';
 }

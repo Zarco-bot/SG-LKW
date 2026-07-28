@@ -1,7 +1,7 @@
 {
     "name": "lkw/sistema-gestion",
     "type": "project",
-    "description": "Sistema de Gestion LKW Bolivia - Fase 0 (plataforma base).",
+    "description": "Sistema de Gestion LKW Bolivia - plataforma base y flujo de proformas/ordenes de servicio.",
     "keywords": ["lkw", "laravel", "taller"],
     "license": "proprietary",
     "require": {

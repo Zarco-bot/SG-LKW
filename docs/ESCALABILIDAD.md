@@ -16,8 +16,10 @@ innecesario y se documenta la ruta de crecimiento.
 - **Importación por archivo con payload pequeño.** El job lleva solo el ID del
   lote; el archivo se lee desde `Storage` **por bloques** (memoria acotada), es
   reanudable e idempotente. Escala a archivos grandes sin llenar la tabla `jobs`.
-- **Archivos por `Storage`**, no en PostgreSQL. En desarrollo, disco local
-  privado; en producción, S3/compatible cambiando una variable.
+- **Archivos por `Storage`**, no en PostgreSQL. En desarrollo y en el primer
+  despliegue, disco local privado compartido en un solo host. Para usar
+  S3/compatible se instala su adaptador Laravel, se configura y se prueba antes
+  de cambiar las variables.
 - **Listados paginados** en el servidor (usuarios, auditoría), con índices para
   las consultas reales.
 - **Aislamiento por sucursal** en el servidor: el crecimiento por sucursales no
@@ -41,7 +43,9 @@ innecesario y se documenta la ruta de crecimiento.
 
 1. Mover **sesiones, caché y colas a Redis/Valkey** (`SESSION_DRIVER=redis`,
    `CACHE_STORE=redis`, `QUEUE_CONNECTION=redis`). No requiere cambios de código.
-2. Poner los **archivos en S3** (`FILESYSTEM_DISK=s3`, `IMPORTACION_DISCO=s3`).
+2. Instalar el adaptador S3 de Laravel, probar lectura/escritura y recién entonces
+   poner los **archivos en S3** (`FILESYSTEM_DISK=s3`,
+   `IMPORTACION_DISCO=s3`).
 3. Levantar **varias instancias de app** detrás de un balanceador y **varios
    workers** (ver `docker-compose.prod.yml` y `DESPLIEGUE.md`).
 4. Añadir un **pool de conexiones** a PostgreSQL (PgBouncer) cuando las
@@ -53,8 +57,8 @@ innecesario y se documenta la ruta de crecimiento.
 
 ## Ruta de crecimiento por niveles
 
-**Nivel inicial** — 1 app · 1 worker · PostgreSQL administrado · S3 · sesiones y
-colas en `database`.
+**Nivel inicial** — 1 app · 1 worker · PostgreSQL administrado · volumen privado
+compartido en un host · sesiones y colas en `database`.
 
 **Nivel medio** — 2+ apps tras balanceador · Redis/Valkey (sesiones, caché,
 colas) · varios workers · pool de conexiones PostgreSQL · más RAM/almacenamiento.

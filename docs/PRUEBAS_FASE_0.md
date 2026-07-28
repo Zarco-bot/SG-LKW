@@ -1,32 +1,26 @@
-# Pruebas y estabilización — Fase 0
+# Pruebas y estabilización — plataforma y Fase 1
 
 ## Cómo ejecutar
 
-Las pruebas usan **SQLite en memoria** (configurado en `phpunit.xml` con
-`force="true"` para que nunca toquen la base de desarrollo). No requieren
-PostgreSQL.
+La suite rápida usa **SQLite en memoria** y la segunda suite usa una base
+PostgreSQL exclusiva llamada `lkw_test`. Ninguna toca `sg_lkw`.
 
 ```bash
 # Dentro del contenedor (o en un host con PHP 8.3 + composer install)
-php artisan test
-# o
-vendor/bin/phpunit
+vendor/bin/phpunit -c phpunit.xml
+vendor/bin/phpunit -c phpunit.pgsql.xml
 ```
 
 ## Resultado real
 
-### SQLite en memoria (suite rápida) — confirmado (68) + escalabilidad (nuevas, sin ejecutar)
+### SQLite en memoria — verificado el 28/07/2026
 - Entorno: PHP 8.3, Laravel 11, SQLite en memoria.
-- **68 pruebas, 243 aserciones, 0 fallos** confirmadas antes de esta iteración.
-- **Nuevas de escalabilidad de importación** (`ImportacionArchivoTest`,
-  `ImportacionMemoriaTest`): **añadidas pero NO ejecutadas** en este entorno de
-  construcción (sin PHP/Docker). Se validaron de forma estática (balance de
-  llaves/paréntesis, imports). Deben correrse con el comando de abajo para
-  confirmarlas; la migración `..._000013` añade columnas a `lotes_importacion`.
-- `vendor/bin/pint --test`: **75 archivos** (antes de esta iteración). Los
-  archivos nuevos deben pasar Pint también al ejecutarlo.
-- `migrate:fresh --seed` sobre una base vacía: **13 migraciones** + 4 seeders
-  (3 sucursales, 13 roles —12 activos + 1 inactivo—, 13 permisos, 1 admin).
+- **111 pruebas, 639 aserciones, 0 fallos**.
+- Incluye autenticación, aislamiento por sucursal, permisos, importación,
+  proformas, OS editable, cierre, documento versionado, monitoreo e instalador.
+- `vendor/bin/pint --test`: **119 archivos, sin observaciones**.
+- Una base nueva aplica **22 migraciones** y crea 3 sucursales, 13 roles,
+  permisos, parámetros de proforma y un administrador.
 
 Comando (suite aislada dentro de Docker):
 
@@ -36,14 +30,17 @@ docker compose exec -e APP_ENV=testing -e DB_CONNECTION=sqlite \
   app vendor/bin/phpunit
 ```
 
-### PostgreSQL `lkw_test` (motor real) — pendiente de ejecutar
+### PostgreSQL `lkw_test` — verificado el 28/07/2026
 La misma suite corre contra PostgreSQL con `phpunit.pgsql.xml`, que ahora
 **hereda** host/usuario/contraseña del contenedor y **fuerza**
-`DB_DATABASE=lkw_test` (nunca `sg_lkw`). No se declara resultado hasta correrlo:
+`DB_DATABASE=lkw_test` (nunca `sg_lkw`).
+
+- **111 pruebas, 639 aserciones, 0 fallos** sobre PostgreSQL 16.
 
 ```bash
 docker compose exec db createdb -U lkw lkw_test            # una vez
-docker compose exec -e APP_ENV=testing app vendor/bin/phpunit -c phpunit.pgsql.xml
+docker compose exec -e APP_ENV=testing -e DB_DATABASE=lkw_test \
+  app vendor/bin/phpunit -c phpunit.pgsql.xml
 ```
 
 Las migraciones portables (columnas string en vez de enum) están diseñadas para
@@ -87,12 +84,12 @@ sesión → login; con sesión y sin sucursal → selector; con sesión y sucurs
 panel (que siempre renderiza, por lo que no vuelve a 403). Esto elimina los
 bucles de redirección.
 
-## Verificación en PostgreSQL (pendiente de ejecutar por el usuario)
+## Verificación en PostgreSQL
 
-La suite corre en SQLite. Para validar además en PostgreSQL se incluye
-`phpunit.pgsql.xml` (base dedicada `lkw_test`, nunca la de desarrollo):
+Para repetir la validación se incluye `phpunit.pgsql.xml` (base dedicada
+`lkw_test`, nunca la de desarrollo):
 
 ```bash
-docker compose exec app bash -lc 'createdb -h db -U lkw lkw_test 2>/dev/null; \
-  vendor/bin/phpunit -c phpunit.pgsql.xml'
+docker compose exec -e APP_ENV=testing -e DB_DATABASE=lkw_test \
+  app vendor/bin/phpunit -c phpunit.pgsql.xml
 ```

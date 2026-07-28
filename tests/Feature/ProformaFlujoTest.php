@@ -123,6 +123,28 @@ class ProformaFlujoTest extends Fase0TestCase
         $this->assertSame(1, ParametroProforma::whereNull('vigente_hasta')->count());
     }
 
+    public function test_rechaza_totales_que_exceden_la_precision_de_postgresql(): void
+    {
+        $jefe = $this->crearUsuario('jefe_taller');
+
+        $this->actingAs($jefe)
+            ->post(route('proformas.store'), $this->payload([
+                'items' => [
+                    'repuesto_0' => [
+                        'tipo' => 'repuesto',
+                        'descripcion' => 'Importe fuera de rango',
+                        'cantidad' => 999999,
+                        'unidad' => 'pz',
+                        'precio_unitario' => 999999999999,
+                        'costo_compra_unitario' => 999999999999,
+                    ],
+                ],
+            ]))
+            ->assertSessionHasErrors('items');
+
+        $this->assertSame(0, Proforma::count());
+    }
+
     protected function payload(array $cambios = []): array
     {
         return array_replace_recursive([

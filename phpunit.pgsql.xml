@@ -6,7 +6,7 @@
 
     Dentro de Docker (recomendado):
         docker compose exec db createdb -U lkw lkw_test   # una vez (ignora si ya existe)
-        docker compose exec -e APP_ENV=testing app \
+        docker compose exec -e APP_ENV=testing -e DB_DATABASE=lkw_test app \
             vendor/bin/phpunit -c phpunit.pgsql.xml
     (el contenedor ya define DB_HOST=db, DB_USERNAME y DB_PASSWORD en su entorno).
 
@@ -31,12 +31,10 @@
         <env name="BCRYPT_ROUNDS" value="4" force="true"/>
         <env name="CACHE_STORE" value="array" force="true"/>
         <env name="DB_CONNECTION" value="pgsql" force="true"/>
-        <!-- La base SIEMPRE es lkw_test (nunca sg_lkw): forzada. El resto de la
-             conexion (host, puerto, usuario, contrasena) se HEREDA del entorno:
-             en Docker del contenedor (.env: DB_HOST=db, DB_PASSWORD=...), y en CI
-             del bloque env: del job. Los valores de abajo son solo defaults para
-             Docker y NO se fuerzan, para que CI pueda apuntar a 127.0.0.1. No se
-             fija ninguna contrasena en este archivo. -->
+        <!-- Docker puede conservar DB_DATABASE del contenedor por encima de este
+             valor. Por eso el comando recomendado pasa -e DB_DATABASE=lkw_test
+             explícitamente. Tests\TestCase además aborta antes de consultar si
+             APP_ENV=testing apunta a una base sin "test" en su nombre. -->
         <env name="DB_DATABASE" value="lkw_test" force="true"/>
         <env name="DB_HOST" value="db"/>
         <env name="DB_PORT" value="5432"/>
