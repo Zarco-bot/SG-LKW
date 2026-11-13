@@ -14,6 +14,8 @@ class Proforma extends Model
 
     public const ANULADA = 'anulada';
 
+    public const RECHAZADA = 'rechazada';
+
     protected $fillable = [
         'sucursal_id', 'cliente_id', 'vehiculo_id', 'creado_por', 'actualizado_por',
         'gestion', 'correlativo', 'numero', 'estado', 'fecha', 'validez_dias',
@@ -25,6 +27,7 @@ class Proforma extends Model
         'vehiculo_color', 'vehiculo_chasis', 'vehiculo_placa', 'vehiculo_kilometraje',
         'implemento_descripcion', 'implemento_marca', 'implemento_modelo', 'implemento_anio',
         'costo_por_ut_snapshot', 'umbral_beneficio_snapshot', 'subtotal', 'descuento',
+        'parametros_economicos_snapshot',
         'total', 'costo_interno_repuestos', 'indicador_beneficio', 'forma_pago',
         'nota_cliente', 'observaciones_internas', 'enviada_at', 'aceptada_at',
         'anulada_at', 'anulada_por', 'motivo_anulacion',
@@ -41,6 +44,7 @@ class Proforma extends Model
             'implemento_anio' => 'integer',
             'costo_por_ut_snapshot' => 'decimal:2',
             'umbral_beneficio_snapshot' => 'decimal:4',
+            'parametros_economicos_snapshot' => 'array',
             'subtotal' => 'decimal:2',
             'descuento' => 'decimal:2',
             'total' => 'decimal:2',
@@ -119,6 +123,7 @@ class Proforma extends Model
             self::EN_REVISION => 'En revisión con el cliente',
             self::ACEPTADA => 'Aceptada',
             self::ANULADA => 'Anulada',
+            self::RECHAZADA => 'Rechazada por el cliente',
             default => ucfirst($this->estado),
         };
     }

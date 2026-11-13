@@ -21,7 +21,7 @@ class RolSeeder extends Seeder
     public const PERFILES = [
         'superadmin' => ['Superadministrador',              'nacional', true,  true,  ['TODOS']],
         'gerente_general' => ['Gerente General',                 'nacional', false, true,  ['panel.ver', 'usuarios.ver', 'roles.ver', 'sucursales.ver', 'auditoria.ver', 'proformas.*', 'ordenes_servicio.*', 'parametros_proforma.*']],
-        'gerente_servicios' => ['Gerente de Servicios',            'nacional', false, true,  ['panel.ver', 'usuarios.ver']],
+        'gerente_servicios' => ['Gerente de Servicios',            'nacional', false, true,  ['panel.ver', 'usuarios.ver', 'proformas.ver', 'proformas.anular', 'ordenes_servicio.ver', 'ordenes_servicio.anular']],
         'jefe_administrativo' => ['Jefe Administrativo Nacional',    'nacional', false, true,  ['panel.ver', 'usuarios.*', 'sucursales.ver', 'auditoria.ver']],
         'jefe_taller' => ['Jefe de Taller',                  'sucursal', false, true,  [
             'panel.ver',
@@ -31,7 +31,7 @@ class RolSeeder extends Seeder
             'ordenes_servicio.editar',
             'ordenes_servicio.cerrar',
             'ordenes_servicio.reabrir',
-            'ordenes_servicio.anular',
+            'ordenes_servicio.registrar_ut',
         ]],
         'tecnico' => ['Tecnico',                         'sucursal', false, true,  ['panel.ver']],
         'asistente_comercial' => ['Asistente Administrativa Comercial', 'sucursal', false, true, ['panel.ver']],
@@ -72,6 +72,7 @@ class RolSeeder extends Seeder
         // ningún permiso configurado por LKW.
         $asignacionesFase1 = [
             'gerente_general' => ['proformas.*', 'ordenes_servicio.*', 'parametros_proforma.*'],
+            'gerente_servicios' => ['proformas.ver', 'proformas.anular', 'ordenes_servicio.ver', 'ordenes_servicio.anular'],
             'jefe_taller' => [
                 'proformas.*',
                 'ordenes_servicio.ver',
@@ -79,12 +80,17 @@ class RolSeeder extends Seeder
                 'ordenes_servicio.editar',
                 'ordenes_servicio.cerrar',
                 'ordenes_servicio.reabrir',
-                'ordenes_servicio.anular',
+                'ordenes_servicio.registrar_ut',
             ],
         ];
         foreach ($asignacionesFase1 as $rolSlug => $permisos) {
             Rol::where('slug', $rolSlug)->first()?->permisos()
                 ->syncWithoutDetaching($this->resolver($permisos, $todos));
+        }
+
+        $permisoAnularOs = $todos['ordenes_servicio.anular'] ?? null;
+        if ($permisoAnularOs) {
+            Rol::where('slug', 'jefe_taller')->first()?->permisos()->detach($permisoAnularOs);
         }
 
         // Separación de funciones: el jefe de taller puede solicitar una
@@ -93,6 +99,16 @@ class RolSeeder extends Seeder
         if ($permisoExcepcion) {
             Rol::where('slug', 'jefe_taller')->first()?->permisos()
                 ->detach($permisoExcepcion);
+        }
+
+        // Misma regla para desbloquear un trabajo ya aprobado por el cliente:
+        // el taller lo solicita, la gerencia lo autoriza.
+        $permisoDesbloqueo = $todos['proformas.desbloquear_aprobado'] ?? null;
+        if ($permisoDesbloqueo) {
+            Rol::where('slug', 'jefe_taller')->first()?->permisos()
+                ->detach($permisoDesbloqueo);
+            Rol::where('slug', 'gerente_general')->first()?->permisos()
+                ->syncWithoutDetaching([$permisoDesbloqueo]);
         }
     }
 

@@ -100,7 +100,9 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d
 ```
 
 El inicio aprobado es **una app, un worker y un scheduler en un solo host**, con
-un volumen privado compartido para importaciones. No se debe aumentar el número
+un volumen privado compartido para importaciones y un volumen persistente para
+las evidencias y miniaturas de las OS. Respaldar ambos junto con PostgreSQL
+(ver `BACKUP_Y_RESTAURACION.md`). No se debe aumentar el número
 de réplicas ni repartirlas entre hosts hasta instalar el adaptador S3 de Laravel
 y probar almacenamiento compartido. S3 está preparado como evolución, no
 contratado ni habilitado.

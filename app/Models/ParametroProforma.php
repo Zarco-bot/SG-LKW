@@ -10,6 +10,7 @@ class ParametroProforma extends Model
 
     protected $fillable = [
         'costo_por_ut', 'umbral_beneficio', 'vigente_desde', 'vigente_hasta', 'creado_por',
+        'valor_ut_usd', 'tipo_cambio', 'factores_reventa', 'metas_objetivos',
     ];
 
     protected function casts(): array
@@ -17,6 +18,9 @@ class ParametroProforma extends Model
         return [
             'costo_por_ut' => 'decimal:2',
             'umbral_beneficio' => 'decimal:4',
+            'valor_ut_usd' => 'decimal:4',
+            'tipo_cambio' => 'decimal:6',
+            'factores_reventa' => 'array',
             'vigente_desde' => 'datetime',
             'vigente_hasta' => 'datetime',
         ];
@@ -25,6 +29,14 @@ class ParametroProforma extends Model
     public function creador()
     {
         return $this->belongsTo(User::class, 'creado_por');
+    }
+
+    public function snapshotEconomico(): array
+    {
+        return $this->only([
+            'valor_ut_usd', 'tipo_cambio', 'costo_por_ut', 'umbral_beneficio',
+            'factores_reventa', 'metas_objetivos',
+        ]);
     }
 
     public function scopeVigentes($query)

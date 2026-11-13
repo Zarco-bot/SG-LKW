@@ -141,6 +141,10 @@ class RolController extends Controller
 
         $actorPerms = $actor->permisosEfectivos();
         $previos = $rol->permisos->pluck('slug')->all();
+        if (! empty(array_diff($previos, $actorPerms))
+            || ($rol->alcance === 'nacional' && ! $actor->esNacional())) {
+            return 'No puedes modificar un rol con autoridad superior a la tuya.';
+        }
         $agregados = array_values(array_diff($slugsResultantes, $previos));
 
         // 1. No se pueden AGREGAR permisos que el actor no posee.

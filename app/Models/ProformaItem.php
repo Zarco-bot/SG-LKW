@@ -12,6 +12,7 @@ class ProformaItem extends Model
         'insumo_lavado',
         'lubricante',
         'repuesto',
+        'traslado',
     ];
 
     protected $fillable = [

@@ -42,6 +42,7 @@ services:
       - "8080"                   # interno; el proxy/balanceador publica 443
     volumes:
       - importaciones:/var/www/html/storage/app/private/importaciones
+      - evidencias:/var/www/html/storage/app/private/evidencias
     healthcheck:
       test: ["CMD-SHELL", "php -r \"exit(@file_get_contents('http://127.0.0.1:8080/health/ready') ? 0 : 1);\""]
       interval: 15s
@@ -117,3 +118,5 @@ volumes:
   # Persistencia compartida para la importación asíncrona en un único host.
   # Para escalar en varios hosts se reemplaza por S3 y su adaptador Laravel.
   importaciones:
+  # Fotografías y miniaturas privadas; sobreviven a recreaciones de la app.
+  evidencias:

@@ -25,6 +25,17 @@ return [
             'root' => storage_path('app/private/importaciones'),
             'throw' => false,
         ],
+        // Fotografias del estado del vehiculo en la Orden de Servicio.
+        // Son datos del cliente: NUNCA es publico. Se sirven por una ruta que
+        // comprueba sesion, permiso y sucursal (OsEvidenciaController::ver).
+        // Con EVIDENCIAS_DISCO=s3 pasa al almacenamiento de objetos sin tocar
+        // el codigo; cada fila guarda en que disco quedo, asi las anteriores
+        // se siguen sirviendo desde donde estaban.
+        'evidencias' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/evidencias'),
+            'throw' => false,
+        ],
         // Almacenamiento de objetos compatible con S3 (fotos de fases futuras).
         // [PENDIENTE LKW] credenciales cloud reales.
         's3' => [

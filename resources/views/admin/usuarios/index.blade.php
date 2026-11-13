@@ -4,7 +4,7 @@
 @section('content')
 <div class="migas"><a href="{{ route('home') }}">Inicio</a> / Usuarios</div>
 <div class="pg-header">
-    <div><h1>Usuarios</h1><div class="sub">Cuentas de {{ $sucursal?->nombre ?? 'la sucursal activa' }} · {{ $usuarios->total() }} en total</div></div>
+    <div><h1>Usuarios</h1><div class="sub">Cuentas de {{ auth()->user()->enVistaNacional() ? 'las sucursales autorizadas' : ($sucursal?->nombre ?? 'la sucursal activa') }} · {{ $usuarios->total() }} en total</div></div>
     @can('usuarios.crear')<a class="btn btn-primario" href="{{ route('admin.usuarios.create') }}"><x-icon name="plus" style="width:15px;height:15px"/> Crear usuario</a>@endcan
 </div>
 
@@ -50,6 +50,7 @@
                 <td><span class="estado {{ $usr->activo ? 'e-verde':'e-rojo' }}">{{ $usr->activo ? 'Activo':'Inactivo' }}</span></td>
                 <td class="txsuave" style="font-size:12px">{{ $usr->last_login_at?->format('d/m/Y H:i') ?? 'Nunca' }}</td>
                 <td class="num" style="white-space:nowrap">
+                    @if(auth()->user()->puedeAdministrarUsuario($usr))
                     @can('usuarios.editar')<a class="btn btn-sec btn-sm" href="{{ route('admin.usuarios.edit', $usr) }}">Editar</a>@endcan
                     @can('usuarios.resetear_password')
                     <form method="POST" action="{{ route('admin.usuarios.reset', $usr) }}" style="display:inline" onsubmit="return confirm('¿Restablecer la contrasena de {{ $usr->name }}?')">
@@ -59,6 +60,7 @@
                     <form method="POST" action="{{ route('admin.usuarios.toggle', $usr) }}" style="display:inline" onsubmit="return confirm('¿{{ $usr->activo?'Desactivar':'Activar' }} la cuenta de {{ $usr->name }}?')">
                         @csrf <button class="btn {{ $usr->activo?'btn-peligro':'btn-sec' }} btn-sm">{{ $usr->activo?'Desactivar':'Activar' }}</button>
                     </form>@endcan
+                    @endif
                 </td>
             </tr>
         @endforeach

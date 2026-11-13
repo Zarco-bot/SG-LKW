@@ -54,7 +54,7 @@ class LoginController extends Controller
         RateLimiter::clear($this->clave($request));
         $request->session()->regenerate();
         // Cada inicio de sesion vuelve a exigir elegir sucursal conscientemente.
-        $request->session()->forget('sucursal_activa_id');
+        $request->session()->forget(['sucursal_activa_id', 'vista_nacional']);
 
         return redirect()->intended(route('sucursal.seleccionar'));
     }
@@ -62,7 +62,7 @@ class LoginController extends Controller
     public function salir(Request $request): RedirectResponse
     {
         // Al cerrar sesion se elimina el contexto de sucursal.
-        $request->session()->forget('sucursal_activa_id');
+        $request->session()->forget(['sucursal_activa_id', 'vista_nacional']);
 
         Auth::guard('web')->logout();
         $request->session()->invalidate();

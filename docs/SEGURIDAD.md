@@ -60,11 +60,15 @@ versionado con SHA-256 y el sistema verifica el hash antes de mostrarlo.
 - Secretos solo por variables de entorno; `.env` fuera del repositorio.
 - Rotar `APP_KEY` y credenciales si se filtran; `previous_keys` permite rotacion.
 - HTTPS obligatorio en produccion (ver `docs/DESPLIEGUE.md`).
-- Revisar dependencias con `composer audit`. La consulta pública todavía está
-  pendiente de autorización y no existe un CI remoto configurado.
+- Revisar dependencias con `composer audit`. La auditoría local de octubre de
+  2026 no detectó avisos conocidos; debe repetirse en cada entrega. El CI está
+  preparado en el repositorio, pero aún no existe un remoto configurado.
 - Worker y scheduler se ejecutan como `www-data`, no como root.
+- Los puertos de desarrollo se publican sólo en `127.0.0.1`, no en toda la red.
+- La imagen excluye `.env`, respaldos y archivos privados de desarrollo.
 
 ## Pendientes de seguridad para LKW
 - Datos SMTP reales (para que la recuperacion envie correos).
 - Politica definitiva de contrasenas si difiere de la propuesta.
-- Definir si habra "Vista nacional" y con que alcance (solo consulta).
+- Confirmar quién recibirá acceso a la vista nacional ya implementada como
+  solo consulta; para modificar datos se debe elegir una sucursal concreta.

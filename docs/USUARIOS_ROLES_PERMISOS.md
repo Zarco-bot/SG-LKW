@@ -69,6 +69,9 @@ Reglas comprobadas en el servidor al crear o editar usuarios:
 - Se protege al **último** superadministrador activo (no puede degradarse).
 - La edición no permite escalar de forma indirecta.
 - Cada intento indebido queda **auditado** (`acceso_denegado`).
+- Resetear contraseñas, editar o activar/desactivar una cuenta exige autoridad
+  sobre el rol y alcance actuales del destinatario. Un administrador no puede
+  tomar control de una cuenta superior mediante un restablecimiento de clave.
 
 Reglas equivalentes al **editar un rol y su matriz de permisos**
 (`RolController`), también en el servidor y dentro de una transacción:
@@ -79,10 +82,15 @@ Reglas equivalentes al **editar un rol y su matriz de permisos**
 - Volver **nacional** un rol exige autoridad expresa (`privilegios.otorgar_nacional`).
 - Un usuario **no puede editar su propio rol** para aumentar sus privilegios.
 - Los **roles de sistema** (`superadmin`, `es_sistema`) no se modifican.
+- Tampoco se permite quitar permisos o desactivar un rol superior al del actor.
 - Cada intento rechazado queda **auditado**.
 
 Estas reglas están cubiertas por pruebas automatizadas (`PrivilegioAsignacionTest`
 y `RolPermisoEdicionTest`; ver `PRUEBAS_FASE_0.md`).
+
+`JerarquiaAdministrativaTest` añade comprobaciones de administración de cuentas
+superiores y subordinadas. En vista nacional solo se autorizan consultas; para
+operar sobre cuentas o documentos se debe seleccionar una sucursal.
 
 ## Cuenta inicial
 

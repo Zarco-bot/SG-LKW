@@ -15,7 +15,7 @@ use Illuminate\Validation\Rule;
  * La sucursal activa se guarda SOLO en la sesion del servidor
  * (sucursal_activa_id). Ninguna consulta confia en un identificador enviado
  * por el navegador sin validarlo aqui contra las sucursales AUTORIZADAS del
- * usuario. En la Fase 0 no existe la opcion "Todas las sucursales".
+ * usuario. El contexto nacional debe elegirse expresamente y es solo consulta.
  */
 class SucursalSesionController extends Controller
 {
@@ -33,6 +33,22 @@ class SucursalSesionController extends Controller
 
     public function guardar(Request $request): RedirectResponse
     {
+        if ($request->input('contexto') === 'nacional') {
+            if (! $request->user()->esNacional()) {
+                RegistroAuditoria::registrar(Auditoria::ACCESO_DENEGADO, [
+                    'modulo' => 'sucursales', 'resultado' => 'denegado',
+                    'descripcion' => 'Intento de entrar a la vista nacional sin alcance nacional.',
+                ]);
+                abort(403);
+            }
+            $request->session()->forget(['sucursal_activa_id', 'url.intended']);
+            $request->session()->put('vista_nacional', true);
+            RegistroAuditoria::registrar(Auditoria::SUCURSAL_SELECCIONADA, [
+                'modulo' => 'sucursales', 'descripcion' => 'Vista nacional de solo consulta seleccionada.',
+            ]);
+
+            return redirect()->route('home');
+        }
         $datos = $request->validate([
             'sucursal_id' => ['required', 'integer', Rule::exists('sucursales', 'id')],
         ]);
@@ -54,6 +70,7 @@ class SucursalSesionController extends Controller
             abort(403, 'No puedes trabajar en esa sucursal.');
         }
 
+        $request->session()->forget('vista_nacional');
         session(['sucursal_activa_id' => $id]);
 
         RegistroAuditoria::registrar(Auditoria::SUCURSAL_SELECCIONADA, [

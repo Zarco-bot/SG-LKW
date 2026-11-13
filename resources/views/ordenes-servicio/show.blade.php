@@ -1,8 +1,10 @@
 @extends('layouts.app')
 @section('titulo', $orden->numero)
 @section('contenido-class', 'contenido-os')
+@section('body-class', 'doc-modo')
 
 @push('styles')
+<link rel="stylesheet" href="{{ asset('css/documento.css') }}?v={{ @filemtime(public_path('css/documento.css')) ?: '1' }}">
 <link rel="stylesheet" href="{{ asset('css/ordenes-servicio.css') }}?v={{ @filemtime(public_path('css/ordenes-servicio.css')) ?: '1' }}">
 @endpush
 
@@ -32,6 +34,21 @@
     {{ $orden->numero }}
 </div>
 
+{{--
+    Las acciones de estado (iniciar mantenimiento, preparar cierre, cerrar,
+    anular, volver a mantenimiento) vuelven a esta pantalla con back(). Cuando
+    una regla del cierre no se cumple, Laravel devuelve la causa en $errors: sin
+    este bloque el usuario veía recargarse la misma página sin explicación.
+--}}
+@if($errors->any())
+    <div class="alerta alerta-error no-print" role="alert">
+        <b>No se pudo completar la acción.</b>
+        <ul class="os-error-list">
+            @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
+        </ul>
+    </div>
+@endif
+
 <div class="os-cabecera">
     <div>
         <span class="os-eyebrow">EXPEDIENTE DE SERVICIO</span>
@@ -43,32 +60,44 @@
         <p>{{ $orden->numero }} · {{ $orden->sucursal->nombre }} · Responsable: {{ $orden->creador->name }}</p>
     </div>
     <div class="no-print os-cabecera-acciones">
-        <a class="btn btn-sec" href="{{ route('ordenes-servicio.index') }}">Volver al listado</a>
-        <button class="btn btn-sec" type="button" onclick="window.print()">Imprimir resumen</button>
-        @if($orden->admiteEdicion())
-            @can('ordenes_servicio.editar')
-                <a class="btn btn-sec" href="{{ route('ordenes-servicio.edit', $orden) }}">Editar OS</a>
+        {{-- Una sola acción principal: el sistema guía el siguiente paso. --}}
+        @if($orden->etapa === 1 && $orden->proformaInicial)
+            @if($orden->proformaInicial->esEditable() && auth()->user()->can('proformas.editar'))
+                <a class="btn btn-primario os-cta" href="{{ route('proformas.edit', $orden->proformaInicial) }}">Continuar primera proforma</a>
+            @else
+                <a class="btn btn-primario os-cta" href="{{ route('proformas.show', $orden->proformaInicial) }}">Ver proforma y decisión</a>
+            @endif
+        @elseif($proformaActiva)
+            <a class="btn btn-primario os-cta" href="{{ route('proformas.show', $proformaActiva) }}">
+                {{ $proformaActiva->estado === \App\Models\Proforma::EN_REVISION ? 'Revisar con el cliente' : 'Continuar proforma adicional' }}
+            </a>
+        @elseif($permiteAmpliaciones)
+            @can('proformas.crear')
+                <form class="os-inline-form" method="POST" action="{{ route('proformas.ampliacion.crear', $orden) }}">
+                    @csrf
+                    <button class="btn btn-primario os-cta" type="submit">Nueva proforma adicional</button>
+                </form>
             @endcan
         @endif
-        @foreach($orden->cierres as $cierreHistorico)
-            <a class="btn btn-sec" href="{{ route('ordenes-servicio.documentos.show', [$orden, $cierreHistorico]) }}">
-                Documento final v{{ $cierreHistorico->version }}
-            </a>
-        @endforeach
-        @if($permiteAmpliaciones)
-            @if($proformaActiva)
-                <a class="btn btn-primario os-cta" href="{{ route('proformas.show', $proformaActiva) }}">
-                    {{ $proformaActiva->estado === \App\Models\Proforma::EN_REVISION ? 'Revisar con el cliente' : 'Continuar proforma adicional' }}
-                </a>
-            @else
-                @can('proformas.crear')
-                    <form class="os-inline-form" method="POST" action="{{ route('proformas.ampliacion.crear', $orden) }}">
-                        @csrf
-                        <button class="btn btn-primario os-cta" type="submit">+ Nueva proforma adicional</button>
-                    </form>
-                @endcan
-            @endif
-        @endif
+
+        {{-- Acciones de consulta y administración quedan agrupadas para no
+             competir visualmente con el siguiente paso del proceso. --}}
+        <details class="os-more-actions">
+            <summary class="btn btn-sec">Más acciones</summary>
+            <div class="os-more-menu">
+                <a href="{{ route('ordenes-servicio.index') }}">Volver al listado</a>
+                <a href="{{ route('ordenes-servicio.uts.index', $orden) }}">Seguimiento UT diario</a>
+                <button type="button" onclick="window.print()">Imprimir resumen</button>
+                @if($orden->admiteEdicion())
+                    @can('ordenes_servicio.editar')
+                        <a href="{{ route('ordenes-servicio.edit', $orden) }}">Editar OS en pantalla completa</a>
+                    @endcan
+                @endif
+                @foreach($orden->cierres as $cierreHistorico)
+                    <a href="{{ route('ordenes-servicio.documentos.show', [$orden, $cierreHistorico]) }}">Documento final v{{ $cierreHistorico->version }}</a>
+                @endforeach
+            </div>
+        </details>
     </div>
 </div>
 
@@ -90,15 +119,17 @@
     </div>
     <div class="os-identidad-siguiente">
         <span>SIGUIENTE ACCIÓN</span>
-        @if($proformaActiva)
+        @if($orden->etapa === 1 && $orden->proformaInicial?->estado === \App\Models\Proforma::ACEPTADA)
+            <strong>Iniciar mantenimiento</strong>
+        @elseif($orden->etapa === 1)
+            <strong>Acordar proforma inicial</strong>
+        @elseif($proformaActiva)
             <strong>{{ $proformaActiva->estado === \App\Models\Proforma::EN_REVISION ? 'Decisión del cliente' : 'Completar ampliación' }}</strong>
             <small>{{ $proformaActiva->numero }}</small>
         @elseif($permiteAmpliaciones)
             <strong>Continuar mantenimiento</strong>
-            <small>Registra una ampliación solo si aparece trabajo nuevo</small>
         @else
             <strong>{{ $orden->estado_label }}</strong>
-            <small>Sin acciones de ampliación pendientes</small>
         @endif
     </div>
 </section>
@@ -108,28 +139,53 @@
         <div class="os-demo-icono">P</div>
         <div>
             <b>Esta orden está preparada para probar el recorrido.</b>
-            <span>No pertenece a un cliente real. Puedes abrir la proforma adicional pendiente, registrar su aceptación y volver aquí para comprobar cómo cambia el acumulado.</span>
+            <span>No pertenece a un cliente real.</span>
         </div>
     </div>
 @endif
 
 <div class="os-flujo" aria-label="Estado del proceso de servicio">
-    <div class="completo">
+    <div class="{{ $orden->etapa === 1 ? 'activo' : 'completo' }}">
         <b>1</b>
-        <span><strong>Proforma inicial</strong><small>Aceptada por el cliente</small></span>
+        <span><strong>Proforma inicial</strong></span>
     </div>
     <div class="{{ $orden->etapa === 2 ? 'activo' : ($orden->etapa > 2 ? 'completo' : '') }}">
         <b>2</b>
-        <span><strong>Trabajo y OS</strong><small>Diagnóstico, mantenimiento y ampliaciones</small></span>
+        <span><strong>Trabajo y OS</strong></span>
     </div>
     <div class="{{ $orden->etapa >= 3 ? 'activo' : '' }}">
         <b>3</b>
-        <span><strong>Cierre</strong><small>Consolidación para facturación</small></span>
+        <span><strong>Cierre</strong></span>
     </div>
 </div>
 
+@if($orden->etapa === 1 && $orden->estado !== \App\Models\OrdenServicio::ANULADA)
+    <section class="os-panel no-print">
+        <header>
+            <div>
+                <h2>Acuerdo inicial con el cliente</h2>
+                <p>{{ $orden->proformaInicial?->numero }} · {{ $orden->proformaInicial?->estado_label }}</p>
+            </div>
+            @if($orden->proformaInicial)
+                @if($orden->proformaInicial->esEditable() && auth()->user()->can('proformas.editar'))
+                    <a class="btn btn-primario" href="{{ route('proformas.edit', $orden->proformaInicial) }}">Continuar primera proforma</a>
+                @else
+                    <a class="btn btn-sec" href="{{ route('proformas.show', $orden->proformaInicial) }}">Ver proforma y decisión</a>
+                @endif
+            @endif
+        </header>
+        @if($orden->proformaInicial?->estado === \App\Models\Proforma::RECHAZADA)
+            <p>El cliente rechazó el servicio. La anulación de la OS debe registrarla el perfil autorizado.</p>
+        @elseif($orden->proformaInicial?->estado !== \App\Models\Proforma::ACEPTADA)
+            <p>Primero registra el acuerdo con el cliente. El mantenimiento se habilita con su aceptación.</p>
+        @endif
+    </section>
+    <details class="os-panel no-print">
+        <summary>Ver o completar los datos de la Orden de Servicio</summary>
+@endif
+
 <div class="os-resumen">
-    <div><span>Fecha de recepción</span><b>{{ $orden->fecha_recepcion->format('d/m/Y') }} {{ substr((string) $orden->hora_recepcion, 0, 5) }}</b></div>
+    <div><span>Fecha de recepción</span><b>{{ $orden->fecha_recepcion?->format('d/m/Y') ?: 'Sin recepción' }} {{ substr((string) $orden->hora_recepcion, 0, 5) }}</b></div>
     <div><span>Entrega estimada</span><b>{{ $orden->fecha_estimada_entrega?->format('d/m/Y') ?: 'Por definir' }} {{ substr((string) $orden->hora_estimada_entrega, 0, 5) }}</b></div>
     <div><span>Total aprobado</span><b>Bs. {{ number_format($totalAprobado, 2, ',', '.') }}</b></div>
     <div><span>Pendiente del cliente</span><b>Bs. {{ number_format($totalPendiente, 2, ',', '.') }}</b></div>
@@ -146,124 +202,91 @@
     </div>
 </div>
 
-<div class="os-dos-columnas">
-    <section class="os-panel">
-        <header><h2>Cliente</h2></header>
-        <dl class="os-datos">
-            <div><dt>Empresa</dt><dd>{{ $orden->cliente_empresa ?: '—' }}</dd></div>
-            <div><dt>Contacto</dt><dd>{{ $orden->cliente_nombre }}</dd></div>
-            <div><dt>NIT</dt><dd>{{ $orden->cliente_nit ?: '—' }}</dd></div>
-            <div><dt>Celular</dt><dd>{{ $orden->cliente_celular ?: '—' }}</dd></div>
-            <div class="ancho"><dt>Dirección</dt><dd>{{ $orden->cliente_direccion ?: '—' }}</dd></div>
-        </dl>
-    </section>
+{{-- La Orden de Servicio, con sus dos caras.
+     Si el estado lo permite y tienes el permiso, se rellena aquí mismo: no hay
+     que ir a otra pantalla para escribir sobre el documento. --}}
+@php
+    $puedeRellenar = $orden->admiteEdicion() && auth()->user()->can('ordenes_servicio.editar');
+@endphp
 
-    <section class="os-panel">
-        <header><h2>Camión e implemento</h2></header>
-        <dl class="os-datos">
-            <div><dt>Vehículo</dt><dd>{{ trim($orden->vehiculo_marca_serie.' '.$orden->vehiculo_modelo) ?: '—' }}</dd></div>
-            <div><dt>Placa</dt><dd>{{ $orden->vehiculo_placa ?: '—' }}</dd></div>
-            <div><dt>Chasis</dt><dd>{{ $orden->vehiculo_chasis ?: '—' }}</dd></div>
-            <div><dt>Kilometraje</dt><dd>{{ $orden->vehiculo_kilometraje ? number_format($orden->vehiculo_kilometraje, 0, ',', '.').' km' : '—' }}</dd></div>
-            <div class="ancho"><dt>Implemento</dt><dd>{{ trim($orden->implemento_descripcion.' '.$orden->implemento_marca.' '.$orden->implemento_modelo) ?: '—' }}</dd></div>
-        </dl>
-    </section>
-</div>
+@if($puedeRellenar)
+    {{-- enctype: sin esto las fotografías del estado físico no llegan al servidor. --}}
+    <form id="ordenServicioForm" method="POST" enctype="multipart/form-data"
+          action="{{ route('ordenes-servicio.update', $orden) }}">
+        @csrf
+        @method('PUT')
+        <input type="hidden" name="lock_version" value="{{ $orden->lock_version }}">
+        @include('ordenes-servicio._hoja', [
+            'orden' => $orden,
+            'inventarioDefinido' => $etiquetasInventario,
+            'ultimaAceptada' => $ultimaAceptada,
+            'editable' => true,
+        ])
+    </form>
 
-<section class="os-panel">
-    <header>
-        <div>
-            <h2>Recepción de la unidad</h2>
-            <p>Información propia de la Orden de Servicio</p>
-        </div>
-    </header>
-    <div class="os-recepcion">
-        <dl class="os-datos">
-            <div><dt>Orden del cliente</dt><dd>{{ $orden->numero_orden_cliente ?: '—' }}</dd></div>
-            <div><dt>Código de cliente</dt><dd>{{ $orden->codigo_cliente ?: '—' }}</dd></div>
-            <div><dt>Llaves recibidas</dt><dd>{{ $orden->cantidad_llaves }}</dd></div>
-            <div><dt>Combustible</dt><dd>{{ $orden->nivel_combustible !== null ? number_format((float) $orden->nivel_combustible, 0).' %' : '—' }}</dd></div>
-            <div class="ancho"><dt>Observaciones</dt><dd>{{ $orden->observaciones_recepcion ?: 'Sin observaciones.' }}</dd></div>
-        </dl>
-        <div>
-            <div class="os-subtitulo">Inventario rápido</div>
-            <div class="os-inventario">
-                @foreach($etiquetasInventario as $clave => $etiqueta)
-                    <span class="{{ $inventario->get($clave) ? 'presente' : 'ausente' }}">
-                        {{ $inventario->get($clave) ? '✓' : '—' }} {{ $etiqueta }}
-                    </span>
-                @endforeach
-            </div>
-        </div>
+    <div class="doc-barra no-print">
+        <span class="doc-total">
+            Total aprobado
+            <b>Bs. {{ number_format($totalAprobado, 2, ',', '.') }}</b>
+        </span>
+        <span class="doc-sep"></span>
+        <span class="doc-dato">
+            Ratio interno
+            <b>{{ $resumenCierre['indicador'] !== null ? number_format($resumenCierre['indicador'], 2, ',', '.') : 'sin costo' }}</b>
+        </span>
+        <span class="doc-acciones">
+            <button class="btn btn-primario" form="ordenServicioForm" type="submit">Guardar Orden de Servicio</button>
+        </span>
     </div>
-</section>
+@else
+    @include('ordenes-servicio._hoja', [
+        'orden' => $orden,
+        'inventarioDefinido' => $etiquetasInventario,
+        'ultimaAceptada' => $ultimaAceptada,
+        'editable' => false,
+    ])
+@endif
 
-<section class="os-panel">
+{{-- Debajo de la hoja: la última proforma aprobada, con lo aceptado en verde,
+     y el acceso para ampliarla. --}}
+@if($orden->etapa === 1 && $orden->estado !== \App\Models\OrdenServicio::ANULADA)
+    </details>
+@endif
+<section class="os-panel os-proforma-base">
     <header>
         <div>
-            <h2>Historial del expediente</h2>
-            <p>Cada acuerdo queda en orden. Los importes heredados se muestran en documentos posteriores, pero no vuelven a sumarse.</p>
+            <h2>Proforma vigente</h2>
+            <p>
+                @if($ultimaAceptada)
+                    {{ $ultimaAceptada->numero }} · aceptada
+                    {{ $ultimaAceptada->aceptada_at?->format('d/m/Y H:i') }}
+                @else
+                    Sin proforma aceptada
+                @endif
+            </p>
         </div>
         <div class="os-historial-header">
-            <span class="contador">{{ $orden->proformas->count() }}</span>
-            @if($permiteAmpliaciones && ! $proformaActiva)
-                @can('proformas.crear')
-                    <form class="os-inline-form no-print" method="POST" action="{{ route('proformas.ampliacion.crear', $orden) }}">
-                        @csrf
-                        <button class="btn btn-primario btn-sm" type="submit">+ Nueva proforma adicional</button>
-                    </form>
-                @endcan
+            @if($ultimaAceptada)
+                <a class="btn btn-sec btn-sm" href="{{ route('proformas.show', $ultimaAceptada) }}">Abrir documento</a>
+            @endif
+            @if($permiteAmpliaciones)
+                @if($proformaActiva)
+                    <a class="btn btn-primario btn-sm" href="{{ route('proformas.show', $proformaActiva) }}">
+                        {{ $proformaActiva->estado === \App\Models\Proforma::EN_REVISION ? 'Revisar con el cliente' : 'Continuar ampliación' }}
+                    </a>
+                @else
+                    @can('proformas.crear')
+                        <form class="os-inline-form no-print" method="POST" action="{{ route('proformas.ampliacion.crear', $orden) }}">
+                            @csrf
+                            <button class="btn btn-primario btn-sm" type="submit">+ Nueva proforma adicional</button>
+                        </form>
+                    @endcan
+                @endif
             @endif
         </div>
     </header>
-    <div class="os-timeline">
-        @foreach($orden->proformas->sortBy(fn ($proforma) => sprintf('%08d-%08d', (int) $proforma->revision, (int) $proforma->id)) as $proforma)
-            @php
-                $esInicial = (int) $proforma->id === (int) $orden->proforma_inicial_id;
-                $esPendiente = in_array($proforma->estado, [\App\Models\Proforma::BORRADOR, \App\Models\Proforma::EN_REVISION], true);
-            @endphp
-            <article class="os-timeline-item {{ $esPendiente ? 'pendiente' : 'completo' }}">
-                <div class="os-timeline-marker">{{ $esPendiente ? '!' : '✓' }}</div>
-                <div class="os-timeline-body">
-                    <div class="os-timeline-title">
-                        <div>
-                            <span>{{ $esInicial ? 'PARTE 1 · PROFORMA INICIAL' : 'PARTE 2 · AMPLIACIÓN '.max(1, (int) $proforma->revision - 1) }}</span>
-                            <h3>{{ $proforma->numero }}</h3>
-                        </div>
-                        <span class="estado estado-{{ $proforma->estado }}">{{ $proforma->estado_label }}</span>
-                    </div>
-                    <div class="os-timeline-meta">
-                        <span>{{ $proforma->items->count() }} trabajo(s) o producto(s)</span>
-                        @if($proforma->aceptada_at)
-                            <span>Aceptada {{ $proforma->aceptada_at->format('d/m/Y H:i') }}</span>
-                        @else
-                            <span>Actualizada {{ $proforma->updated_at->format('d/m/Y H:i') }}</span>
-                        @endif
-                        @if($proforma->es_prueba)<span class="os-demo-tag mini">PRUEBA</span>@endif
-                    </div>
-                </div>
-                <div class="os-timeline-total">
-                    <span>{{ $esInicial ? 'Importe inicial' : 'Total acumulado' }}</span>
-                    <b>Bs. {{ number_format((float) $proforma->total, 2, ',', '.') }}</b>
-                </div>
-                <a class="btn {{ $proforma->estado === \App\Models\Proforma::EN_REVISION ? 'btn-primario' : 'btn-sec' }} btn-sm"
-                   href="{{ route('proformas.show', $proforma) }}">
-                    {{ $proforma->estado === \App\Models\Proforma::EN_REVISION ? 'Revisar con cliente' : ($proforma->estado === \App\Models\Proforma::BORRADOR ? 'Continuar' : 'Abrir documento') }}
-                </a>
-            </article>
-        @endforeach
-    </div>
-</section>
-
-<section class="os-panel">
-    <header>
-        <div>
-            <h2>Trabajos y productos acumulados</h2>
-            <p>Vista operativa de lo aprobado y de lo que todavía espera decisión.</p>
-        </div>
-    </header>
     <div class="tabla-wrap">
-        <table class="tabla">
+        <table class="tabla os-tabla-proforma">
             <thead>
                 <tr>
                     <th>Origen</th>
@@ -275,11 +298,11 @@
             </thead>
             <tbody>
                 @forelse($ultimaAceptada?->items?->where('decision_cliente', 'aceptado') ?? collect() as $item)
-                    <tr>
+                    <tr class="os-fila-aceptada">
                         <td>{{ $ultimaAceptada->numero }}</td>
                         <td>{{ \Illuminate\Support\Str::headline($item->tipo) }}</td>
                         <td>{{ $item->descripcion }}</td>
-                        <td>Aceptado</td>
+                        <td><span class="os-marca-aceptado">Aprobado</span></td>
                         <td class="num">Bs. {{ number_format((float) $item->total, 2, ',', '.') }}</td>
                     </tr>
                 @empty
@@ -301,26 +324,18 @@
     </div>
 </section>
 
-<div class="os-dos-columnas">
-    <section class="os-panel">
-        <header><h2>Diagnóstico actual</h2></header>
-        <div class="os-texto">{{ $orden->diagnostico_actual ?: 'Pendiente de registrar.' }}</div>
-    </section>
-    <section class="os-panel">
-        <header><h2>Recomendaciones</h2></header>
-        <div class="os-texto">{{ $orden->recomendaciones ?: 'Sin recomendaciones registradas.' }}</div>
-    </section>
-</div>
+{{-- Diagnóstico y recomendaciones viven dentro de la hoja; aquí ya no se repiten. --}}
 
 <section class="os-cierre">
     <div>
-        <span>PARTE 3</span>
+        <span>PARTE {{ $orden->estado === \App\Models\OrdenServicio::ABIERTA ? '1 → 2' : '3' }}</span>
         @if($orden->estado === \App\Models\OrdenServicio::ABIERTA)
             <h2>Iniciar el mantenimiento</h2>
-            <p>Confirma el ingreso de la unidad para comenzar el trabajo y habilitar ampliaciones.</p>
+            @if($orden->proformaInicial?->estado !== \App\Models\Proforma::ACEPTADA)
+                <p>Pendiente de aceptación de la proforma inicial.</p>
+            @endif
         @elseif($orden->estado === \App\Models\OrdenServicio::EN_MANTENIMIENTO)
             <h2>Preparar el cierre</h2>
-            <p>Antes de continuar, completa la OS y termina cualquier proforma que siga como borrador o en revisión.</p>
             <div class="os-cierre-info">
                 <span>Último total aceptado: Bs. {{ number_format($resumenCierre['total'], 2, ',', '.') }}</span>
                 <span>Indicador: {{ $resumenCierre['indicador'] !== null ? number_format($resumenCierre['indicador'], 2, ',', '.') : 'pendiente de costo interno' }}</span>
@@ -335,14 +350,13 @@
             </p>
         @elseif($orden->estado === \App\Models\OrdenServicio::CERRADA)
             <h2>Documento final generado</h2>
-            <p>La OS está cerrada y lista para que el proceso de facturación continúe fuera de esta fase.</p>
         @else
             <h2>Orden de Servicio anulada</h2>
             <p>{{ $orden->motivo_anulacion }}</p>
         @endif
     </div>
     <div class="os-cierre-acciones no-print">
-        @if($orden->estado === \App\Models\OrdenServicio::ABIERTA)
+        @if($orden->estado === \App\Models\OrdenServicio::ABIERTA && $orden->proformaInicial?->estado === \App\Models\Proforma::ACEPTADA)
             @can('ordenes_servicio.editar')
                 <form method="POST" action="{{ route('ordenes-servicio.iniciar-mantenimiento', $orden) }}">
                     @csrf
@@ -413,7 +427,6 @@
 )
     <section class="alerta alerta-aviso os-ratio-alert no-print">
         <b>El indicador está por debajo del mínimo.</b>
-        <p>El jefe de taller no puede autorizar esta excepción. Debe quedar aprobada por el Gerente General antes del cierre.</p>
 
         @if($aprobacionPendiente)
             <div class="os-solicitud">

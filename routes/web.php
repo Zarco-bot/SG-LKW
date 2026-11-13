@@ -8,13 +8,17 @@ use App\Http\Controllers\Admin\UsuarioController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordCambioController;
 use App\Http\Controllers\Auth\PasswordRecuperacionController;
+use App\Http\Controllers\ClientesBusquedaController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\OrdenServicioAprobacionRatioController;
 use App\Http\Controllers\OrdenServicioController;
 use App\Http\Controllers\OrdenServicioDocumentoController;
 use App\Http\Controllers\OrdenServicioEstadoController;
+use App\Http\Controllers\OsEvidenciaController;
 use App\Http\Controllers\PerfilController;
 use App\Http\Controllers\ProformaController;
+use App\Http\Controllers\ProformaItemDesbloqueoController;
+use App\Http\Controllers\RegistroUtDiarioController;
 use App\Http\Controllers\SucursalSesionController;
 use Illuminate\Support\Facades\Route;
 
@@ -65,6 +69,13 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/home', [HomeController::class, 'index'])->name('home');
 
+        Route::middleware('permiso:proformas.crear|proformas.editar')->group(function () {
+            Route::get('/clientes/buscar', [ClientesBusquedaController::class, 'index'])
+                ->name('clientes.buscar');
+            Route::get('/clientes/{cliente}/vehiculos', [ClientesBusquedaController::class, 'vehiculos'])
+                ->whereNumber('cliente')->name('clientes.vehiculos');
+        });
+
         // Flujo operativo de la Fase 1: proforma inicial, aceptación,
         // expediente/OS y ampliaciones acumulativas durante el mantenimiento.
         Route::middleware('permiso:proformas.ver')->group(function () {
@@ -73,8 +84,10 @@ Route::middleware('auth')->group(function () {
                 ->whereNumber('proforma')->name('proformas.show');
         });
         Route::middleware('permiso:proformas.crear')->group(function () {
-            Route::get('/proformas/crear/nueva', [ProformaController::class, 'create'])->name('proformas.create');
-            Route::post('/proformas', [ProformaController::class, 'store'])->name('proformas.store');
+            Route::get('/proformas/crear/nueva', [ProformaController::class, 'create'])
+                ->middleware('permiso:ordenes_servicio.crear')->name('proformas.create');
+            Route::post('/proformas', [ProformaController::class, 'store'])
+                ->middleware('permiso:ordenes_servicio.crear')->name('proformas.store');
             Route::post(
                 '/ordenes-servicio/{ordenServicio}/proformas/ampliacion',
                 [ProformaController::class, 'crearAmpliacion']
@@ -89,8 +102,28 @@ Route::middleware('auth')->group(function () {
             Route::put('/proformas/{proforma}', [ProformaController::class, 'update'])
                 ->whereNumber('proforma')->name('proformas.update');
         });
+        // Desbloqueo de un trabajo ya aprobado: el taller lo solicita con su
+        // permiso de edición; autorizarlo exige un permiso que no tiene.
+        Route::post(
+            '/proformas/{proforma}/desbloqueos',
+            [ProformaItemDesbloqueoController::class, 'solicitar']
+        )
+            ->whereNumber('proforma')
+            ->middleware('permiso:proformas.editar')
+            ->name('proformas.desbloqueos.solicitar');
+        Route::post(
+            '/proformas/{proforma}/desbloqueos/{desbloqueo}/resolver',
+            [ProformaItemDesbloqueoController::class, 'resolver']
+        )
+            ->whereNumber('proforma')
+            ->whereNumber('desbloqueo')
+            ->middleware('permiso:proformas.desbloquear_aprobado')
+            ->name('proformas.desbloqueos.resolver');
+
         Route::post('/proformas/{proforma}/aceptar', [ProformaController::class, 'aceptar'])
             ->whereNumber('proforma')->middleware('permiso:proformas.aceptar')->name('proformas.aceptar');
+        Route::post('/proformas/{proforma}/rechazar', [ProformaController::class, 'rechazar'])
+            ->whereNumber('proforma')->middleware('permiso:proformas.aceptar')->name('proformas.rechazar');
         Route::post('/proformas/{proforma}/anular', [ProformaController::class, 'anular'])
             ->whereNumber('proforma')->middleware('permiso:proformas.anular')->name('proformas.anular');
         Route::delete('/proformas/{proforma}', [ProformaController::class, 'destroy'])
@@ -98,7 +131,16 @@ Route::middleware('auth')->group(function () {
         Route::get('/proformas/prueba', fn () => redirect()->route('proformas.create'))
             ->name('proformas.prueba');
 
+        Route::middleware(['permiso:ordenes_servicio.crear', 'permiso:proformas.crear'])->group(function () {
+            Route::get('/ordenes-servicio/crear/nueva', [OrdenServicioController::class, 'create'])
+                ->name('ordenes-servicio.create');
+            Route::post('/ordenes-servicio', [OrdenServicioController::class, 'store'])
+                ->name('ordenes-servicio.store');
+        });
+
         Route::middleware('permiso:ordenes_servicio.ver')->group(function () {
+            Route::get('/ordenes-servicio/{ordenServicio}/uts', [RegistroUtDiarioController::class, 'index'])
+                ->whereNumber('ordenServicio')->name('ordenes-servicio.uts.index');
             Route::get('/ordenes-servicio', [OrdenServicioController::class, 'index'])
                 ->name('ordenes-servicio.index');
             Route::get(
@@ -108,6 +150,32 @@ Route::middleware('auth')->group(function () {
                 ->whereNumber('ordenServicio')
                 ->whereNumber('cierre')
                 ->name('ordenes-servicio.documentos.show');
+            Route::get(
+                '/ordenes-servicio/{ordenServicio}/documentos/{cierre}/fotos/{indice}',
+                [OrdenServicioDocumentoController::class, 'foto']
+            )
+                ->whereNumber('ordenServicio')
+                ->whereNumber('cierre')
+                ->whereNumber('indice')
+                ->name('ordenes-servicio.documentos.foto');
+            // Las fotografias del estado del vehiculo son datos del cliente: el
+            // disco es privado y el archivo se entrega solo tras comprobar
+            // sesion, permiso de lectura y sucursal activa.
+            Route::get(
+                '/ordenes-servicio/{ordenServicio}/evidencias/{evidencia}',
+                [OsEvidenciaController::class, 'ver']
+            )
+                ->whereNumber('ordenServicio')
+                ->whereNumber('evidencia')
+                ->name('ordenes-servicio.evidencias.ver');
+            // La hoja pide esta: pesa unos pocos kilobytes en vez de megabytes.
+            Route::get(
+                '/ordenes-servicio/{ordenServicio}/evidencias/{evidencia}/miniatura',
+                [OsEvidenciaController::class, 'miniatura']
+            )
+                ->whereNumber('ordenServicio')
+                ->whereNumber('evidencia')
+                ->name('ordenes-servicio.evidencias.miniatura');
             Route::get('/ordenes-servicio/{ordenServicio}', [OrdenServicioController::class, 'show'])
                 ->whereNumber('ordenServicio')
                 ->name('ordenes-servicio.show');
@@ -131,6 +199,14 @@ Route::middleware('auth')->group(function () {
             )
                 ->whereNumber('ordenServicio')
                 ->name('ordenes-servicio.iniciar-mantenimiento');
+        });
+        Route::middleware('permiso:ordenes_servicio.registrar_ut')->group(function () {
+            Route::post('/ordenes-servicio/{ordenServicio}/uts', [RegistroUtDiarioController::class, 'store'])
+                ->whereNumber('ordenServicio')->name('ordenes-servicio.uts.store');
+            Route::put('/ordenes-servicio/{ordenServicio}/uts/{registroUtDiario}', [RegistroUtDiarioController::class, 'update'])
+                ->whereNumber('ordenServicio')->whereNumber('registroUtDiario')->name('ordenes-servicio.uts.update');
+            Route::delete('/ordenes-servicio/{ordenServicio}/uts/{registroUtDiario}', [RegistroUtDiarioController::class, 'destroy'])
+                ->whereNumber('ordenServicio')->whereNumber('registroUtDiario')->name('ordenes-servicio.uts.destroy');
         });
         Route::middleware('permiso:ordenes_servicio.cerrar')->group(function () {
             Route::post(

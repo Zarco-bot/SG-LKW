@@ -29,10 +29,12 @@ visible en la interfaz.
   - Perfiles **locales**: su sucursal principal más las adicionales asignadas.
 - **Cambiar de sucursal** solo es posible entre las autorizadas; el cambio se
   valida en el servidor.
-- **Vista nacional:** preparada para perfiles con alcance nacional. En la Fase 0
-  el trabajo se realiza siempre sobre una sucursal concreta (no existe todavía
-  una consolidación operativa «todas las sucursales»); si LKW la aprueba, se
-  definirá si es solo de consulta u operativa (ver `DECISIONES_PENDIENTES_LKW.md`).
+- **Vista nacional — solo consulta:** los perfiles nacionales pueden elegirla
+  expresamente en el selector o en la barra superior. Consolida las sucursales
+  activas autorizadas; consulta proformas, OS y usuarios según los permisos del
+  rol. No permite crear, modificar, anular ni cerrar documentos. Para operar se
+  debe elegir una sucursal concreta. No se concede acceso nacional a usuarios
+  locales por usar una URL o enviar el contexto a mano.
 
 ## Aislamiento en el servidor
 
@@ -50,3 +52,6 @@ selección obligatoria, que un perfil local solo ve su sucursal, que el intento
 de operar sobre otra devuelve 403 auditado, que el cambio de sucursal cambia lo
 visible y que una sucursal inactiva se descarta. Ver `PRUEBAS_FASE_0.md`
 (`SucursalFlujoTest`, `UsuarioAutorizacionTest`, `AdminUsuariosTest`).
+
+`VistaNacionalTest` cubre elección explícita, lecturas consolidadas, rechazo de
+escrituras, contexto falsificado y retirada del alcance nacional.

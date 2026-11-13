@@ -1,0 +1,173 @@
+/* ============================================================================
+   SG-LKW · CAPA "DOCUMENTO PRIMERO"
+   Se activa con body.doc-modo. La usan las pantallas cuyo contenido es un
+   documento de LKW (proforma y, mas adelante, orden de servicio).
+   No cambia el comportamiento del resto de la aplicacion.
+
+   Reglas:
+   - El menu se reduce a un riel de iconos y se despliega superpuesto.
+   - El fondo es un escritorio gris azulado; la hoja es lo unico claro.
+   - Una sola barra de acciones, de una linea, al pie.
+   - La vista previa reutiliza la misma hoja: apaga lo editable, igual que
+     la impresion, apoyandose en la convencion .no-print que ya existia.
+   ============================================================================ */
+
+:root{
+  --doc-riel:56px;
+  /* Superficie clara de trabajo. La hoja documental conserva su blanco,
+     pero el entorno debe diferenciarse sin ocultar el texto heredado. */
+  --doc-escritorio:#e8edf2;
+  --doc-linea:#2A3644;
+  --doc-linea-suave:#B8C5D1;
+  --doc-cab:#CFE0F0;
+  --doc-eti:#F1F4F7;
+  --doc-bloq:#EFF2F5;
+}
+
+/* ---------------------------------------------------------------- 1. RIEL */
+body.doc-modo{background:var(--doc-escritorio)}
+
+body.doc-modo .sidebar{
+  width:var(--doc-riel);
+  transition:width .16s ease;
+  overflow:hidden;
+  z-index:1100;
+}
+body.doc-modo .sidebar .etq{display:none}
+body.doc-modo .sidebar-marca{justify-content:center;padding:13px 0}
+body.doc-modo .sidebar-grupo{
+  height:1px;padding:0;margin:8px 12px;overflow:hidden;
+  background:rgba(255,255,255,.14);color:transparent;
+}
+body.doc-modo .sidebar-nav{padding:6px 8px}
+body.doc-modo .sidebar-nav .nav-link{
+  justify-content:center;padding:9px 0;margin-bottom:2px;gap:0;
+}
+body.doc-modo .sidebar-pie{padding:9px 0;text-align:center;min-height:34px}
+
+/* Desplegado: se superpone, no empuja. .principal conserva su margen. */
+body.doc-modo .sidebar.abierta{
+  width:232px;
+  box-shadow:2px 0 22px rgba(12,43,78,.42);
+}
+body.doc-modo .sidebar.abierta .etq{display:inline}
+body.doc-modo .sidebar.abierta .sidebar-marca{justify-content:flex-start;padding:13px 15px}
+body.doc-modo .sidebar.abierta .sidebar-nav .nav-link{justify-content:flex-start;padding:7px 10px;gap:9px}
+body.doc-modo .sidebar.abierta .sidebar-grupo{
+  height:auto;padding:11px 10px 4px;margin:0;background:none;
+  color:var(--menu-grupo);overflow:visible;
+}
+body.doc-modo .sidebar.abierta .sidebar-pie{text-align:left;padding:9px 15px}
+
+body.doc-modo .principal{margin-left:var(--doc-riel)}
+body.doc-modo .hamb{display:inline-flex}
+body.doc-modo .backdrop{z-index:1090}
+body.doc-modo .backdrop.visible{display:block}
+
+/* ---------------------------------------------------------------- 2. BARRA SUPERIOR */
+body.doc-modo .topbar{
+  min-height:42px;padding:0 12px;background:#EFF2F5;
+  border-bottom:1px solid var(--doc-linea-suave);
+  position:sticky;top:0;z-index:60;
+}
+body.doc-modo .topbar .titulo{font-size:13.5px}
+body.doc-modo .contenido{padding:12px 14px 84px;max-width:none}
+
+/* ---------------------------------------------------------------- 3. CABECERA COMPACTA */
+.doc-cabecera{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  margin:0 auto 10px;max-width:1240px;
+}
+/* La cabecera va suelta sobre el escritorio, sin caja debajo: sus colores
+   son los del escritorio, no los del documento. */
+.doc-cabecera .doc-ref{
+  font-family:'Cascadia Mono','Consolas',ui-monospace,monospace;
+  font-size:15px;font-weight:600;color:var(--sobre-fondo,#e8ecf0);
+}
+.doc-cabecera .doc-ruta{font-size:12px;color:var(--sobre-fondo-suave,#9aa7b4)}
+.doc-cabecera .doc-ruta a{color:var(--sobre-fondo-suave,#9aa7b4)}
+.doc-cabecera .doc-ruta a:hover{color:var(--sobre-fondo-enlace,#79b0f0)}
+.doc-cabecera .doc-derecha{margin-left:auto;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+
+/* ---------------------------------------------------------------- 4. BARRA INFERIOR */
+.doc-barra{
+  position:fixed;left:var(--doc-riel);right:0;bottom:0;z-index:70;
+  display:flex;align-items:center;gap:12px;
+  min-height:46px;padding:6px 16px;
+  background:#fff;border-top:1px solid var(--doc-linea-suave);
+  box-shadow:0 -2px 0 rgba(184,197,209,.35);
+  flex-wrap:wrap;row-gap:6px;
+}
+.doc-barra .doc-total{font-size:12.5px;color:var(--tx-medio);white-space:nowrap}
+.doc-barra .doc-total b{
+  font-size:17px;color:var(--tx);font-weight:700;margin-left:6px;
+  font-variant-numeric:tabular-nums;
+}
+.doc-barra .doc-sep{width:1px;height:22px;background:var(--doc-linea-suave)}
+.doc-barra .doc-dato{font-size:12.5px;color:var(--tx-medio);white-space:nowrap}
+.doc-barra .doc-dato b{font-variant-numeric:tabular-nums;color:var(--tx)}
+.doc-barra .doc-aviso{font-size:12.5px;color:var(--amar);font-weight:600}
+.doc-barra .doc-acciones{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* ---------------------------------------------------------------- 5. HOJA */
+body.doc-modo .hoja-marco{
+  max-width:1240px;margin:0 auto;
+}
+
+/* ---------------------------------------------------------------- 6. VISTA PREVIA
+   Misma hoja: se apaga lo editable exactamente igual que al imprimir. */
+.doc-previa-barra{
+  display:none;position:sticky;top:42px;z-index:55;
+  align-items:center;gap:10px;
+  max-width:1240px;margin:0 auto 10px;
+  background:#123A66;color:#DCE9F5;padding:7px 13px;font-size:12.5px;
+  border-radius:var(--r-sm);
+}
+body.previa .doc-previa-barra{display:flex}
+.doc-previa-barra .doc-derecha{margin-left:auto;display:flex;gap:7px}
+.doc-previa-barra button{
+  border:1px solid #3D6FA0;background:#17497E;color:#EAF2FB;
+  border-radius:var(--r-sm);height:26px;padding:0 11px;font:600 12px inherit;cursor:pointer;
+}
+.doc-previa-barra button:hover{background:#1D5A99}
+
+body.previa .no-print{display:none!important}
+body.previa .doc-previa-barra{display:flex!important}
+body.previa .doc-barra{display:none!important}
+body.previa .pf-internal{display:none!important}
+body.previa .contenido{padding-bottom:24px}
+/* Presentacion: los campos se leen como texto impreso.
+   El bloqueo real de foco y edicion lo hace 'inert' desde el guion; esto solo
+   apaga el aspecto de campo y sirve de respaldo visual. */
+body.previa .proforma-sheet input,
+body.previa .proforma-sheet select,
+body.previa .proforma-sheet textarea{
+  pointer-events:none;background:transparent!important;box-shadow:none!important;
+  outline:none!important;appearance:none;
+}
+body.previa .pf-tabla-scroll{pointer-events:none}
+body.previa .proforma-sheet input::placeholder,
+body.previa .proforma-sheet textarea::placeholder{color:transparent}
+
+/* ---------------------------------------------------------------- 7. IMPRESION */
+@media print{
+  body.doc-modo .sidebar,
+  body.doc-modo .topbar,
+  .doc-barra,
+  .doc-cabecera,
+  .doc-previa-barra{display:none!important}
+  body.doc-modo .principal{margin-left:0}
+  body.doc-modo .contenido{padding:0}
+  body.doc-modo{background:#fff}
+  .pf-internal{display:none!important}
+}
+
+/* ---------------------------------------------------------------- 8. PANTALLAS ESTRECHAS
+   En 1366x768 el riel se mantiene. Por debajo de 900 px el menu ya se
+   comportaba como panel superpuesto en lkw.css; aqui solo se respeta. */
+@media (max-width:900px){
+  body.doc-modo .principal{margin-left:0}
+  body.doc-modo .sidebar{transform:translateX(-100%)}
+  body.doc-modo .sidebar.abierta{transform:translateX(0)}
+  .doc-barra{left:0}
+}

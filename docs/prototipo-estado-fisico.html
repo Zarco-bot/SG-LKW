@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>SG-LKW · Estado físico del vehículo</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Las mismas hojas de estilo que usa la aplicación: lo que se ve aquí
+     es lo que se ve en la Orden de Servicio real. -->
+<link rel="stylesheet" href="../public/css/lkw.css">
+<link rel="stylesheet" href="../public/css/documento.css">
+<link rel="stylesheet" href="../public/css/ordenes-servicio.css">
+<style>
+  /* Solo para esta vista previa suelta, no forma parte de la aplicación. */
+  .previa-marco{max-width:560px;margin:24px auto;padding:0 16px}
+  .previa-nota{color:#9aa7b4;font-size:12.5px;margin:0 0 14px}
+  .previa-hoja{background:#fff;border:1px solid #a9b6c3;padding:14px}
+  .previa-salida{max-width:560px;margin:0 auto 40px;padding:10px 16px;color:#9aa7b4;
+    font:12px/1.5 'Cascadia Mono','Consolas',monospace;white-space:pre-wrap}
+</style>
+</head>
+<body class="lkw doc-modo">
+
+<div class="previa-marco">
+  <p class="previa-nota">Vista previa · Orden de Servicio → Estado físico del vehículo</p>
+
+  <div class="previa-hoja">
+    <article class="os-hoja" style="border:0;box-shadow:none;padding:0;margin:0">
+      <div class="os-rej os-fisico">
+        <div class="os-rej-tit">Estado físico del vehículo</div>
+
+        <div class="os-diagrama" id="osDiagrama" data-editable="1" data-max="30">
+          <img class="os-diagrama-img" id="osDiagramaImg"
+               src="../public/img/os/camion-vistas.png"
+               alt="Vistas del vehículo: lateral izquierdo, frontal, posterior y lateral derecho"
+               title="Clic sobre el punto dañado">
+          <div class="os-pines" id="osPines" aria-hidden="true"></div>
+        </div>
+
+        <script type="application/json" id="osTiposDano">
+          {"golpe":"Golpe","rayon":"Rayón","abolladura":"Abolladura","rotura":"Rotura / fisura",
+           "faltante":"Faltante","oxido":"Óxido / corrosión","fuga":"Fuga","otro":"Otro"}
+        </script>
+        <script type="application/json" id="osMarcasSemilla">[]</script>
+
+        <table class="os-tabla-marcas">
+          <thead>
+            <tr>
+              <th class="n">N°</th><th>Vista</th><th>Tipo</th><th>Detalle</th>
+              <th class="q"><span class="oculto-sr">Quitar</span></th>
+            </tr>
+          </thead>
+          <tbody id="osMarcasCuerpo"></tbody>
+        </table>
+        <p class="os-vacio" id="osMarcasVacio">Sin marcas registradas.</p>
+
+        <div class="os-rej-tit sub">Fotografías</div>
+        <div class="os-evid" id="osEvidPrevia"></div>
+        <div class="os-evid-alta no-print">
+          <label class="os-evid-boton" for="osEvidInput">Añadir fotografías</label>
+          <input type="file" id="osEvidInput" name="evidencias[]" multiple class="oculto-sr"
+                 accept="image/jpeg,image/png,image/webp">
+          <span class="os-evid-elegidas" id="osEvidElegidas"></span>
+        </div>
+      </div>
+    </article>
+  </div>
+</div>
+
+<div class="previa-salida" id="salida">Lo que se enviaría al guardar aparecerá aquí.</div>
+
+<script>
+// ---------------------------------------- Marcas sobre el diagrama del vehículo
+// Copia literal del guion de resources/views/ordenes-servicio/_hoja.blade.php
+(function () {
+    const caja = document.getElementById('osDiagrama');
+    if (!caja || caja.dataset.editable !== '1') return;
+
+    const imagen = document.getElementById('osDiagramaImg');
+    const pines = document.getElementById('osPines');
+    const cuerpo = document.getElementById('osMarcasCuerpo');
+    const vacio = document.getElementById('osMarcasVacio');
+    const maximo = parseInt(caja.dataset.max, 10) || 30;
+    const tipos = JSON.parse(document.getElementById('osTiposDano').textContent || '{}');
+    const clavesTipo = Object.keys(tipos);
+    let marcas = JSON.parse(document.getElementById('osMarcasSemilla').textContent || '[]');
+
+    const cuadrantes = [
+        ['lateral_izq', 'Lateral izquierdo', 62, 48],
+        ['frontal', 'Frontal', 100, 48],
+        ['posterior', 'Posterior', 38, 100],
+        ['lateral_der', 'Lateral derecho', 100, 100],
+    ];
+    function vistaDe(x, y) {
+        for (const [, etiqueta, hastaX, hastaY] of cuadrantes) {
+            if (x <= hastaX && y <= hastaY) return etiqueta;
+        }
+        return cuadrantes[0][1];
+    }
+
+    function escapar(texto) {
+        const d = document.createElement('div');
+        d.textContent = texto == null ? '' : texto;
+        return d.innerHTML;
+    }
+
+    function pintar() {
+        pines.innerHTML = marcas.map(function (m, i) {
+            return '<span class="os-pin" style="left:' + m.x + '%;top:' + m.y + '%">' + (i + 1) + '</span>';
+        }).join('');
+
+        cuerpo.innerHTML = marcas.map(function (m, i) {
+            const opciones = clavesTipo.map(function (clave) {
+                return '<option value="' + clave + '"' + (clave === m.tipo ? ' selected' : '') + '>'
+                    + escapar(tipos[clave]) + '</option>';
+            }).join('');
+            return '<tr>'
+                + '<td class="n">' + (i + 1) + '</td>'
+                + '<td>' + escapar(vistaDe(m.x, m.y)) + '</td>'
+                + '<td><select class="oc" name="marcas_dano[' + i + '][tipo]">' + opciones + '</select></td>'
+                + '<td><input class="oc" maxlength="200" name="marcas_dano[' + i + '][observacion]" value="'
+                    + escapar(m.observacion) + '"></td>'
+                + '<td class="q">'
+                    + '<button type="button" class="os-quitar-marca" data-i="' + i
+                    + '" aria-label="Quitar la marca ' + (i + 1) + '">×</button>'
+                    + '<input type="hidden" name="marcas_dano[' + i + '][x]" value="' + m.x + '">'
+                    + '<input type="hidden" name="marcas_dano[' + i + '][y]" value="' + m.y + '">'
+                + '</td>'
+                + '</tr>';
+        }).join('');
+
+        vacio.hidden = marcas.length > 0;
+        mostrarEnvio();
+    }
+
+    imagen.addEventListener('click', function (evento) {
+        if (marcas.length >= maximo) return;
+        const caja2 = imagen.getBoundingClientRect();
+        if (!caja2.width || !caja2.height) return;
+        const x = Math.min(100, Math.max(0, ((evento.clientX - caja2.left) / caja2.width) * 100));
+        const y = Math.min(100, Math.max(0, ((evento.clientY - caja2.top) / caja2.height) * 100));
+        marcas.push({
+            x: Math.round(x * 100) / 100,
+            y: Math.round(y * 100) / 100,
+            tipo: clavesTipo[0] || 'otro',
+            observacion: '',
+        });
+        pintar();
+    });
+
+    cuerpo.addEventListener('input', function (evento) {
+        const campo = evento.target;
+        const fila = campo.closest('tr');
+        if (!fila) return;
+        const i = Array.prototype.indexOf.call(cuerpo.children, fila);
+        if (i < 0 || !marcas[i]) return;
+        if (campo.name.endsWith('[tipo]')) marcas[i].tipo = campo.value;
+        if (campo.name.endsWith('[observacion]')) marcas[i].observacion = campo.value;
+        mostrarEnvio();
+    });
+
+    cuerpo.addEventListener('click', function (evento) {
+        const boton = evento.target.closest('.os-quitar-marca');
+        if (!boton) return;
+        marcas.splice(parseInt(boton.dataset.i, 10), 1);
+        pintar();
+    });
+
+    // Solo para la vista previa: enseña lo que recibiría el servidor.
+    function mostrarEnvio() {
+        const salida = document.getElementById('salida');
+        if (marcas.length === 0) {
+            salida.textContent = 'Lo que se enviaría al guardar aparecerá aquí.';
+            return;
+        }
+        salida.textContent = 'Se enviaría al servidor:\n' + marcas.map(function (m, i) {
+            return 'marcas_dano[' + i + '][x]           = ' + m.x + '\n'
+                 + 'marcas_dano[' + i + '][y]           = ' + m.y + '\n'
+                 + 'marcas_dano[' + i + '][tipo]        = ' + m.tipo + '\n'
+                 + 'marcas_dano[' + i + '][observacion] = ' + (m.observacion || '(vacío)') + '\n'
+                 + '  → vista deducida en el servidor: ' + vistaDe(m.x, m.y);
+        }).join('\n\n');
+    }
+
+    pintar();
+})();
+
+// ------------------------------------------- Fotografías elegidas para subir
+(function () {
+    const entrada = document.getElementById('osEvidInput');
+    const aviso = document.getElementById('osEvidElegidas');
+    const rejilla = document.getElementById('osEvidPrevia');
+    if (!entrada || !aviso) return;
+
+    entrada.addEventListener('change', function () {
+        const n = entrada.files ? entrada.files.length : 0;
+        aviso.textContent = n === 0 ? '' : (n === 1 ? '1 archivo' : n + ' archivos');
+
+        // En la aplicación real la miniatura la sirve el servidor tras guardar;
+        // aquí se dibuja en el momento para poder ver el resultado.
+        rejilla.innerHTML = '';
+        Array.prototype.forEach.call(entrada.files || [], function (archivo) {
+            const fig = document.createElement('figure');
+            fig.className = 'os-evid-item';
+            const img = document.createElement('img');
+            img.src = URL.createObjectURL(archivo);
+            img.alt = archivo.name;
+            const pie = document.createElement('figcaption');
+            const campo = document.createElement('input');
+            campo.className = 'oc';
+            campo.placeholder = archivo.name;
+            const quitar = document.createElement('label');
+            quitar.className = 'os-evid-quitar';
+            quitar.innerHTML = '<input type="checkbox" value="1"><span>Quitar</span>';
+            pie.appendChild(campo);
+            pie.appendChild(quitar);
+            fig.appendChild(img);
+            fig.appendChild(pie);
+            rejilla.appendChild(fig);
+        });
+    });
+})();
+</script>
+</body>
+</html>

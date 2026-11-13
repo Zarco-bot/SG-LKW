@@ -16,8 +16,9 @@ declarar el uso productivo definitivo.
 ## Decisiones de negocio
 - [ ] **Aprobar la matriz de roles y permisos** propuesta (provisional) —
       ver `USUARIOS_ROLES_PERMISOS.md`.
-- [ ] Definir si existirá **Vista nacional** consolidada y si será solo de
-      consulta u operativa. En Fase 0 no se incluyó.
+- [ ] Confirmar los usuarios reales que recibirán alcance nacional. La vista
+      nacional consolidada está implementada como **solo consulta**; las
+      operaciones requieren seleccionar una sucursal concreta.
 - [ ] Direcciones y teléfonos reales de las tres sucursales (hoy vacíos).
 - [ ] Objetivos **RPO/RTO** de respaldo/restauración (propuesta: 24 h / 4 h).
 - [ ] Política definitiva de contraseñas si difiere de la propuesta.
@@ -43,8 +44,8 @@ apruebe por escrito.**
       entrega física, fecha/hora, kilometraje/horas de salida y conformidad.
 - [ ] Confirmar si el documento final requiere firma de conformidad del cliente
       y nombres del jefe de taller y técnico responsable.
-- [ ] Definir si el inventario de recepción será el resumen actual de 20 grupos
-      o el control exacto por componente y lado del formato histórico.
+- [ ] Validar el catálogo detallado del inventario de recepción, ya ampliado
+      por componente y lado conservando las claves históricas.
 - [ ] Mapear garantías/retrabajos, gastos diversos, posición VW y código SAP.
 - [ ] Definir el mecanismo definitivo de aceptación remota del cliente
       (registro interno, enlace personal u otro).
@@ -69,8 +70,8 @@ apruebe por escrito.**
 - [ ] Ensayo de restauración en **staging** con datos representativos.
 - [ ] Pipeline de CI completo (Pint, `composer audit`, migraciones PostgreSQL)
       en el repositorio remoto de LKW.
-- [ ] Auditoría pública de dependencias con `composer audit` (requiere permitir
-      la consulta al servicio externo de Composer/Packagist).
+- [ ] Repetir `composer audit` al desplegar. La auditoría local de octubre de
+      2026 ya se ejecutó sin avisos conocidos; no sustituye revisiones futuras.
 
 ## Aceptación (cierre de Fase 0)
 - [ ] **UAT con las tres sucursales** (LPZ / CBB / SCZ): usuarios reales validan

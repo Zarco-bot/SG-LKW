@@ -29,6 +29,10 @@ storage/framework/cache
 storage/framework/sessions
 storage/framework/views
 storage/logs
+# Los datos y las fotos de desarrollo nunca deben incorporarse a una imagen.
+# El entrypoint crea los directorios privados vacíos; en producción usan volumen.
+storage/app
+public/storage
 
 # Bases locales, respaldos y artefactos
 *.sqlite
@@ -48,3 +52,4 @@ supervisord.pid
 *.pid
 .DS_Store
 Thumbs.db
+.codex-*.log

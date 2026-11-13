@@ -30,7 +30,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: pdo, pdo_pgsql, pdo_sqlite, mbstring, bcmath, intl, zip, dom
+          extensions: pdo, pdo_pgsql, pdo_sqlite, mbstring, bcmath, intl, zip, dom, gd, exif
           coverage: none
 
       # Instalacion REPRODUCIBLE a partir de composer.lock.
@@ -48,7 +48,7 @@ jobs:
       # composer audit DEBE detener el pipeline si hay vulnerabilidades.
       # No se enmascara el codigo de salida: la ejecucion se ejecuta en crudo.
       - name: Auditoria de dependencias vulnerables
-        run: composer audit --no-dev
+        run: composer audit
 
       - name: Migraciones desde una base vacia (PostgreSQL)
         env:

@@ -7,7 +7,7 @@ La base de la **Fase 0** incluye arquitectura, autenticación, selección
 obligatoria de sucursal, aislamiento de datos, roles y permisos, auditoría,
 importación por lotes, Docker, pruebas y documentación. El avance funcional de
 la **Fase 1** incorpora el recorrido de proformas y órdenes de servicio:
-proforma inicial, aceptación, apertura de OS, ampliaciones acumulativas,
+apertura de OS con la proforma inicial, aceptación, mantenimiento, ampliaciones acumulativas,
 edición de la OS, preparación del cierre, control del indicador de beneficio y
 documento final versionado listo para facturación. Los usuarios reales, el
 diseño visual definitivo y la publicación en servicios contratados siguen
@@ -17,7 +17,7 @@ pendientes de validación de LKW.
 
 | Capa | Tecnología |
 |---|---|
-| Backend | PHP 8.3 · Laravel 11 (monolito modular, MVC) |
+| Backend | PHP 8.3 · Laravel 12 (monolito modular, MVC) |
 | Base de datos | PostgreSQL 16 (producción/dev) · SQLite en memoria (pruebas) |
 | Interfaz | Blade + sistema visual propio (`public/css/lkw.css`, sin CDN) |
 | Autenticación | Sesiones + CSRF + cookies HttpOnly/SameSite |
@@ -30,7 +30,21 @@ Justificación del stack: `docs/HERRAMIENTAS.md` · Arquitectura: `docs/ARQUITEC
 
 - Docker Desktop (recomendado), **o** PHP 8.3 + Composer 2 + PostgreSQL 16.
 - Extensiones PHP: `pdo_pgsql`, `pdo_sqlite`, `mbstring`, `dom`, `openssl`,
-  `tokenizer`, `intl`, `bcmath`, `zip`.
+  `tokenizer`, `intl`, `bcmath`, `zip`, `gd`, `exif`.
+
+## Iniciar o actualizar la instalación existente
+
+```powershell
+cd C:\Users\Zzzar\Documents\SG-LKW
+docker compose up -d
+docker compose exec app php artisan migrate
+docker compose exec app php artisan optimize:clear
+```
+
+Abre `http://localhost:8080`. Si cambió el Dockerfile, construye antes con
+`docker compose build app` y levanta con `docker compose up -d`.
+**No** copies otro `.env`, generes otra APP_KEY ni ejecutes `migrate:fresh` o
+seeders para actualizar una instalación que ya tiene usuarios y documentos.
 
 ## Levantar el proyecto desde cero (con Docker, recomendado)
 
@@ -50,7 +64,7 @@ docker compose exec app composer install
 docker compose exec app php artisan key:generate
 
 # 5. Migraciones + datos iniciales (solo al crear la base local)
-docker compose exec app php artisan migrate:fresh --seed
+docker compose exec app php artisan migrate --seed
 
 # 6. Limpiar caches para que se lea el .env actual (clave y credenciales)
 docker compose exec app php artisan optimize:clear
@@ -92,7 +106,7 @@ composer install
 cp .env.example .env
 # editar .env: DB_HOST=127.0.0.1, DB_PORT=5433 (o tu PostgreSQL), DB_DATABASE=sg_lkw
 php artisan key:generate
-php artisan migrate:fresh --seed
+php artisan migrate --seed
 php artisan serve            # http://localhost:8000
 ```
 
@@ -168,7 +182,11 @@ valor original por encima del XML. Como segunda barrera, `Tests\TestCase` aborta
 antes de consultar si un proceso `testing` apunta a una base sin `test` en el
 nombre.
 
-Resultado verificado el **28/07/2026** después de todos los cambios:
+Para la implementación del cronograma de octubre, consultar
+`docs/CRONOGRAMA_IMPLEMENTACION.md` y `docs/EVIDENCIAS_TECNICAS_2026-10-20.md`.
+Los resultados siguientes son históricos.
+
+Resultado verificado el **28/07/2026** después de los cambios de esa entrega:
 
 - SQLite en memoria: **111 pruebas, 639 aserciones, 0 fallos**.
 - PostgreSQL 16 sobre la base exclusiva `lkw_test`: **111 pruebas,

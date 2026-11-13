@@ -10,7 +10,9 @@ use App\Models\Proforma;
 use App\Models\ProformaItem;
 use App\Models\Sucursal;
 use App\Models\Vehiculo;
+use App\Services\AperturaOrdenServicio;
 use App\Services\CalculoProforma;
+use App\Services\CierreOrdenServicio;
 use App\Services\RegistroAuditoria;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +30,7 @@ class ProformaController extends Controller
         $sucursalId = $this->sucursalActiva();
         $proformas = Proforma::query()
             ->with(['cliente', 'vehiculo', 'creador'])
-            ->deSucursal($sucursalId)
+            ->whereIn('sucursal_id', $request->user()->sucursalesFiltro())
             ->when($request->filled('q'), function ($query) use ($request) {
                 $termino = '%'.trim((string) $request->q).'%';
                 $query->where(function ($q) use ($termino) {
@@ -50,7 +52,7 @@ class ProformaController extends Controller
 
         return view('proformas.index', [
             'proformas' => $proformas,
-            'sucursal' => Sucursal::findOrFail($sucursalId),
+            'sucursal' => Sucursal::find($sucursalId),
             'estados' => $this->estados(),
         ]);
     }
@@ -63,6 +65,7 @@ class ProformaController extends Controller
             'validez_dias' => 10,
             'costo_por_ut_snapshot' => $parametro->costo_por_ut,
             'umbral_beneficio_snapshot' => $parametro->umbral_beneficio,
+            'parametros_economicos_snapshot' => $parametro->snapshotEconomico(),
             'forma_pago' => 'Contra entrega de la unidad',
             'nota_cliente' => 'Importe sujeto a variación según servicios y repuestos adicionales autorizados.',
             'estado' => Proforma::BORRADOR,
@@ -158,6 +161,7 @@ class ProformaController extends Controller
                     'es_prueba' => $orden->es_prueba,
                     'costo_por_ut_snapshot' => $parametro->costo_por_ut,
                     'umbral_beneficio_snapshot' => $parametro->umbral_beneficio,
+                    'parametros_economicos_snapshot' => $parametro->snapshotEconomico(),
                     'subtotal' => 0,
                     'total' => 0,
                     'costo_interno_repuestos' => 0,
@@ -193,6 +197,8 @@ class ProformaController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        // La primera proforma abre también una OS: se requieren ambas facultades.
+        abort_unless($request->user()->can('ordenes_servicio.crear'), 403);
         $datos = $this->validar($request);
         $sucursalId = $this->sucursalActiva();
         $parametro = ParametroProforma::actual();
@@ -230,9 +236,15 @@ class ProformaController extends Controller
                     'enviada_at' => $enviar ? now() : null,
                     'costo_por_ut_snapshot' => $parametro->costo_por_ut,
                     'umbral_beneficio_snapshot' => $parametro->umbral_beneficio,
+                    'parametros_economicos_snapshot' => $parametro->snapshotEconomico(),
                 ]
             ));
             $proforma->items()->createMany($resultado['items']);
+
+            // Alcance vigente del cronograma 2.1, confirmado expresamente:
+            // abrir el expediente en el contacto inicial no autoriza todavía
+            // mantenimiento; esa transición exige proforma aceptada.
+            app(AperturaOrdenServicio::class)->desdeProforma($proforma, $request->user());
 
             RegistroAuditoria::registrar(Auditoria::PROFORMA_CREADA, [
                 'modulo' => 'proformas',
@@ -248,6 +260,11 @@ class ProformaController extends Controller
 
             return $proforma;
         });
+
+        if ($request->routeIs('ordenes-servicio.store')) {
+            return redirect()->route('ordenes-servicio.show', $proforma->fresh()->orden_servicio_id)
+                ->with('success', 'Atención abierta con su OS y primera proforma. Revisa el acuerdo con el cliente antes de iniciar mantenimiento.');
+        }
 
         return redirect()->route('proformas.show', $proforma)
             ->with('success', $proforma->estado === Proforma::EN_REVISION
@@ -354,7 +371,9 @@ class ProformaController extends Controller
                     ->orderBy('posicion')
                     ->lockForUpdate()
                     ->get();
-                $filasNuevas = $this->posicionarItemsNuevos(
+                $filasNuevas = $this->sincronizarItemsNuevos(
+                    $bloqueada,
+                    $datos['items'] ?? [],
                     $resultadoNuevos['items'],
                     $heredados
                 );
@@ -377,8 +396,6 @@ class ProformaController extends Controller
                             : $bloqueada->enviada_at,
                     ]
                 ));
-                $bloqueada->items()->where('es_heredado', false)->delete();
-                $bloqueada->items()->createMany($filasNuevas);
             } else {
                 [$cliente, $vehiculo] = $this->guardarDatosMaestros(
                     $datos,
@@ -399,6 +416,7 @@ class ProformaController extends Controller
                 ));
                 $bloqueada->items()->delete();
                 $bloqueada->items()->createMany($resultado['items']);
+                app(AperturaOrdenServicio::class)->sincronizarContacto($bloqueada->fresh());
             }
 
             RegistroAuditoria::registrar(Auditoria::PROFORMA_EDITADA, [
@@ -451,6 +469,7 @@ class ProformaController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
             abort_unless($bloqueada->estado === Proforma::EN_REVISION, 409, 'Solo una proforma en revisión puede aceptarse.');
+            abort_if($bloqueada->ordenServicio?->estado === OrdenServicio::ANULADA, 409, 'La atención fue anulada.');
             abort_if($bloqueada->items()->count() === 0, 422, 'La proforma no tiene trabajos o productos.');
 
             if ($bloqueada->esParteDos()) {
@@ -512,6 +531,12 @@ class ProformaController extends Controller
                     ->update(['decision_cliente' => 'aceptado']);
             }
 
+            // Al cerrar un acuerdo, el expediente refleja de inmediato el nuevo
+            // total aprobado y su indicador. Antes solo se refrescaban al
+            // guardar la OS o al preparar el cierre, y el expediente mostraba
+            // una cifra vieja hasta entonces.
+            $this->sincronizarOrdenServicio($bloqueada);
+
             RegistroAuditoria::registrar(Auditoria::PROFORMA_ACEPTADA, [
                 'modulo' => 'proformas',
                 'descripcion' => "Aceptación registrada para {$bloqueada->numero}.",
@@ -520,6 +545,52 @@ class ProformaController extends Controller
 
         return redirect()->route('proformas.show', $proforma)
             ->with('success', 'Aceptación registrada. Esta proforma final quedó bloqueada.');
+    }
+
+    public function rechazar(Request $request, Proforma $proforma): RedirectResponse
+    {
+        $proforma = $this->deSucursal($proforma);
+        $datos = $request->validate([
+            'motivo' => ['required', 'string', 'min:5', 'max:1000'],
+        ]);
+
+        DB::transaction(function () use ($request, $proforma, $datos) {
+            if ($proforma->orden_servicio_id) {
+                OrdenServicio::whereKey($proforma->orden_servicio_id)->lockForUpdate()->firstOrFail();
+            }
+            $documento = Proforma::with('ordenServicio')->whereKey($proforma->id)
+                ->lockForUpdate()->firstOrFail();
+            abort_unless(
+                ! $documento->esParteDos() && $documento->estado === Proforma::EN_REVISION,
+                409,
+                'El rechazo completo solo se registra sobre una proforma inicial en revisión.'
+            );
+            abort_if(
+                $documento->ordenServicio && ($documento->ordenServicio->estado !== OrdenServicio::ABIERTA
+                    || (int) $documento->ordenServicio->etapa !== 1),
+                409,
+                'La atención ya pasó al trabajo de taller.'
+            );
+            $documento->items()->update(['decision_cliente' => 'rechazado']);
+            $documento->update([
+                'estado' => Proforma::RECHAZADA,
+                'actualizado_por' => $request->user()->id,
+                'motivo_anulacion' => $datos['motivo'],
+            ]);
+            RegistroAuditoria::registrar('proforma.rechazada', [
+                'modulo' => 'proformas',
+                'descripcion' => "El cliente rechazó {$documento->numero}.",
+                'datos_despues' => [
+                    'motivo' => $datos['motivo'],
+                    'orden_servicio_id' => $documento->orden_servicio_id,
+                ],
+            ]);
+        });
+
+        return redirect()->route('proformas.show', $proforma)->with(
+            'info',
+            'Rechazo registrado. Se conserva el documento y, si existe una OS, su anulación corresponde al perfil autorizado.'
+        );
     }
 
     public function anular(Request $request, Proforma $proforma): RedirectResponse
@@ -595,6 +666,8 @@ class ProformaController extends Controller
                 409,
                 'Solo se eliminan borradores nunca enviados.'
             );
+            abort_if($bloqueada->orden_servicio_id && ! $bloqueada->esParteDos(), 409,
+                'La primera proforma pertenece a una OS. Conserva su número y utiliza la anulación autorizada de la atención.');
             $this->asegurarParteDosModificable($bloqueada);
             $numero = $bloqueada->numero;
             $bloqueada->delete();
@@ -641,7 +714,8 @@ class ProformaController extends Controller
             'nota_cliente' => ['nullable', 'string', 'max:2000'],
             'observaciones_internas' => ['nullable', 'string', 'max:3000'],
             'items' => ['nullable', 'array', 'max:200'],
-            'items.*.tipo' => ['required', Rule::in(['mano_obra', 'servicio_tercero', 'insumo_lavado', 'lubricante', 'repuesto'])],
+            'items.*.id' => ['nullable', 'integer', 'min:1', 'distinct'],
+            'items.*.tipo' => ['required', Rule::in(ProformaItem::TIPOS)],
             'items.*.descripcion' => ['nullable', 'string', 'max:500'],
             'items.*.cantidad' => ['nullable', 'numeric', 'min:0', 'max:999999'],
             'items.*.unidad' => ['nullable', 'string', 'max:40'],
@@ -773,7 +847,7 @@ class ProformaController extends Controller
 
     protected function datosFormulario(Proforma $proforma, bool $soloLectura = false): array
     {
-        $sucursalId = $this->sucursalActiva();
+        $sucursalId = $proforma->exists ? (int) $proforma->sucursal_id : $this->sucursalActiva();
         if ($proforma->exists) {
             $proforma->loadMissing([
                 'items.itemOrigen.proforma',
@@ -784,10 +858,26 @@ class ProformaController extends Controller
         $itemsHeredados = $proforma->exists
             ? $proforma->items->where('es_heredado', true)->values()
             : collect();
-        $clientes = Cliente::with(['vehiculos' => fn ($q) => $q->orderBy('placa')])
+        $clienteId = (int) old('cliente_id', $proforma->cliente_id);
+        $vehiculoId = (int) old('vehiculo_id', $proforma->vehiculo_id);
+        $clientePruebaId = Cliente::where('sucursal_id', $sucursalId)
+            ->where('nit', 'like', 'TEST-PROFORMA-%')->orderBy('id')->value('id');
+        $clientes = Cliente::query()
             ->where('sucursal_id', $sucursalId)
-            ->orderBy('nombre')
-            ->get();
+            ->whereIn('id', array_filter([$clienteId, $clientePruebaId]))
+            ->orderBy('nombre')->limit(2)->get();
+        foreach ($clientes as $cliente) {
+            $vehiculos = $cliente->vehiculos()->where('sucursal_id', $sucursalId)
+                ->orderBy('placa')->orderBy('id')->limit(20)->get();
+            if ($vehiculoId && ! $vehiculos->contains('id', $vehiculoId)) {
+                $seleccionado = $cliente->vehiculos()->where('sucursal_id', $sucursalId)
+                    ->whereKey($vehiculoId)->first();
+                if ($seleccionado) {
+                    $vehiculos = $vehiculos->take(19)->push($seleccionado);
+                }
+            }
+            $cliente->setRelation('vehiculos', $vehiculos);
+        }
 
         return [
             'proforma' => $proforma,
@@ -819,10 +909,15 @@ class ProformaController extends Controller
             return [];
         }
 
+        // Se incluyen también los heredados: la vista los pinta dentro de su
+        // tabla, en verde y bloqueados, y no les pone atributos name, así que
+        // nunca vuelven desde el formulario. El servidor los sigue conservando
+        // por su cuenta al guardar.
+        $numeroAnterior = $proforma->proformaAnterior?->numero;
+
         return $proforma->items
-            ->where('es_heredado', false)
             ->values()
-            ->map(function ($item) {
+            ->map(function ($item) use ($numeroAnterior) {
                 $cotizaciones = collect($item->cotizaciones ?? [])->keyBy('proveedor');
 
                 return array_merge($item->only([
@@ -833,6 +928,7 @@ class ProformaController extends Controller
                 ]), [
                     'cotizacion_hansa' => data_get($cotizaciones->get('Hansa'), 'monto'),
                     'cotizacion_covimor' => data_get($cotizaciones->get('Covimor'), 'monto'),
+                    'proforma_numero' => $item->es_heredado ? $numeroAnterior : null,
                 ]);
             })->all();
     }
@@ -909,28 +1005,72 @@ class ProformaController extends Controller
         }
     }
 
-    protected function posicionarItemsNuevos(
+    protected function sincronizarItemsNuevos(
+        Proforma $proforma,
+        array $entradas,
         array $items,
         Collection $heredados
     ): array {
+        $existentes = $proforma->items()
+            ->where('es_heredado', false)
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+        $idsEntrada = collect($entradas)->pluck('id')
+            ->filter(fn ($id) => $id !== null && $id !== '')
+            ->map(fn ($id) => (int) $id);
+        if ($idsEntrada->unique()->count() !== $idsEntrada->count()
+            || $idsEntrada->contains(fn ($id) => ! $existentes->has($id))) {
+            throw ValidationException::withMessages([
+                'items' => 'Las filas enviadas no pertenecen a esta ampliación editable o están repetidas. Recarga el documento.',
+            ]);
+        }
+
+        // El cálculo descarta las filas vacías. Se usa la misma selección para
+        // relacionar cada resultado con un ID comprobado, nunca con un origen
+        // declarado por el navegador.
+        $entradasActivas = collect($entradas)
+            ->filter(fn ($item) => trim((string) ($item['descripcion'] ?? '')) !== ''
+                && in_array($item['tipo'] ?? '', ProformaItem::TIPOS, true))
+            ->values();
         $posiciones = [];
-        foreach ($heredados as $item) {
+        foreach ($heredados->concat($existentes->values()) as $item) {
             $posiciones[$item->tipo] = max(
                 $posiciones[$item->tipo] ?? 0,
                 (int) $item->posicion
             );
         }
 
-        return array_map(function (array $item) use (&$posiciones) {
+        $conservados = [];
+        $filas = [];
+        foreach ($items as $indice => $item) {
+            $id = data_get($entradasActivas->get($indice), 'id');
+            $existente = $id ? $existentes->get((int) $id) : null;
             $tipo = $item['tipo'];
-            $posiciones[$tipo] = ($posiciones[$tipo] ?? 0) + 1;
-            $item['posicion'] = $posiciones[$tipo];
-            $item['item_origen_id'] = null;
+            // Mantener posición e ID evita borrar la autorización de un ítem
+            // desbloqueado y evita colisiones al quitar filas intermedias.
+            $item['posicion'] = $existente && $existente->tipo === $tipo
+                ? $existente->posicion
+                : ($posiciones[$tipo] = ($posiciones[$tipo] ?? 0) + 1);
+            if ($item['posicion'] > 65535) {
+                throw ValidationException::withMessages(['items' => 'La sección alcanzó el límite de filas.']);
+            }
+            $item['item_origen_id'] = $existente?->item_origen_id;
             $item['es_heredado'] = false;
             $item['decision_cliente'] = 'pendiente';
+            if ($existente) {
+                $existente->update($item);
+                $conservados[] = $existente->id;
+            } else {
+                $nuevo = $proforma->items()->create($item);
+                $conservados[] = $nuevo->id;
+            }
+            $filas[] = $item;
+        }
+        $proforma->items()->where('es_heredado', false)
+            ->whereNotIn('id', $conservados)->delete();
 
-            return $item;
-        }, $items);
+        return $filas;
     }
 
     protected function totalesAcumulativos(
@@ -977,6 +1117,32 @@ class ProformaController extends Controller
         );
     }
 
+    /**
+     * Deja el expediente al día con el acuerdo recién aceptado.
+     *
+     * No toca el estado ni ningún dato que el jefe de taller haya escrito a
+     * mano: solo el total aprobado y el indicador, que se derivan de las
+     * proformas. Si la OS ya está cerrada o anulada, no se toca nada.
+     */
+    protected function sincronizarOrdenServicio(Proforma $proforma): void
+    {
+        if (! $proforma->orden_servicio_id) {
+            return;
+        }
+
+        $orden = OrdenServicio::whereKey($proforma->orden_servicio_id)->first();
+        if (! $orden || ! $orden->admiteEdicion()) {
+            return;
+        }
+
+        $resumen = app(CierreOrdenServicio::class)->resumenFinanciero($orden->fresh());
+
+        $orden->update([
+            'total_final' => $resumen['total'] > 0 ? $resumen['total'] : null,
+            'indicador_beneficio' => $resumen['indicador'],
+        ]);
+    }
+
     protected function actualizarTotalesAceptados(Proforma $proforma): void
     {
         $aceptados = $proforma->items()
@@ -1009,6 +1175,16 @@ class ProformaController extends Controller
     protected function asegurarParteDosModificable(Proforma $proforma): void
     {
         if (! $proforma->esParteDos()) {
+            if ($proforma->orden_servicio_id) {
+                $ordenInicial = $proforma->ordenServicio()->first();
+                abort_unless(
+                    $ordenInicial && $ordenInicial->estado === OrdenServicio::ABIERTA
+                    && (int) $ordenInicial->etapa === 1,
+                    409,
+                    'La proforma inicial no admite cambios cuando la atención está anulada o ya pasó al taller.'
+                );
+            }
+
             return;
         }
 
@@ -1037,7 +1213,7 @@ class ProformaController extends Controller
 
     protected function deSucursal(Proforma $proforma): Proforma
     {
-        abort_unless((int) $proforma->sucursal_id === $this->sucursalActiva(), 404);
+        abort_unless(auth()->user()->puedeConsultarSucursal((int) $proforma->sucursal_id), 404);
 
         return $proforma;
     }
@@ -1049,7 +1225,7 @@ class ProformaController extends Controller
 
     protected function estados(): array
     {
-        return [Proforma::BORRADOR, Proforma::EN_REVISION, Proforma::ACEPTADA, Proforma::ANULADA];
+        return [Proforma::BORRADOR, Proforma::EN_REVISION, Proforma::ACEPTADA, Proforma::RECHAZADA, Proforma::ANULADA];
     }
 
     protected function resumenAuditoria(Proforma $proforma): array

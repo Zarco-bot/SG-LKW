@@ -104,4 +104,8 @@ class Auditoria extends Model
     public const ORDEN_SERVICIO_ANULADA = 'orden_servicio_anulada';
 
     public const PROFORMA_AMPLIACION_CREADA = 'proforma_ampliacion_creada';
+
+    public const PROFORMA_DESBLOQUEO_SOLICITADO = 'proforma_desbloqueo_solicitado';
+
+    public const PROFORMA_DESBLOQUEO_RESUELTO = 'proforma_desbloqueo_resuelto';
 }

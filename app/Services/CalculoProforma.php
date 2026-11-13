@@ -69,11 +69,9 @@ class CalculoProforma
                 'proveedor_elegido' => $this->texto($item['proveedor_elegido'] ?? null),
                 'costo_compra_unitario' => $costoCompra,
                 'estado_compra' => $this->texto($item['estado_compra'] ?? null),
-                'decision_cliente' => in_array(
-                    $item['decision_cliente'] ?? null,
-                    ['pendiente', 'aceptado', 'rechazado'],
-                    true
-                ) ? $item['decision_cliente'] : 'pendiente',
+                // Guardar un borrador no registra una decisión del cliente.
+                // Las decisiones solo se aplican desde la acción de aceptación.
+                'decision_cliente' => 'pendiente',
             ];
 
             if ($subtotal + $total > self::MONTO_MAXIMO) {

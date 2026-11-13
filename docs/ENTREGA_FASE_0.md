@@ -19,7 +19,7 @@ fiscal, RRHH, estadísticas e IA siguen fuera del alcance.
 | 2 | No depende del proyecto anterior | ✅ (copia limpia, Git/Docker propios) |
 | 3 | Se levanta desde cero siguiendo el README | ✅ (documentado y probado local) |
 | 4 | Docker Compose sin errores | ✅ `app`, `db`, `mailpit`, `worker` y `scheduler` activos |
-| 5 | Laravel conecta con PostgreSQL | ✅ 22 migraciones aplicadas en PostgreSQL local |
+| 5 | Laravel conecta con PostgreSQL | ✅ 30 migraciones aplicadas en PostgreSQL local |
 | 6 | Migraciones y seeders en base vacía | ✅ `migrate:fresh --seed` limpio |
 | 7 | Login funciona | ✅ cubierto por pruebas + comprobado manualmente |
 | 8 | Selección de sucursal obligatoria tras login | ✅ |
@@ -29,7 +29,7 @@ fiscal, RRHH, estadísticas e IA siguen fuera del alcance.
 | 12 | Pruebas de aislamiento entre sucursales | ✅ |
 | 13 | Administración de usuarios/roles/permisos | ✅ |
 | 14 | Errores 403 sin bucles | ✅ (destino según estado) |
-| 15 | Pruebas automatizadas pasan | ✅ 111/111 y 639 aserciones tanto en SQLite como PostgreSQL |
+| 15 | Pruebas automatizadas pasan | ✅ 230 pruebas y 1.422 aserciones según la evidencia técnica más reciente |
 | 16 | Documentación completa | ✅ (esta carpeta `docs/`) |
 | 17 | Proyecto anterior intacto | ✅ (no se tocó `lkw-app-v2`) |
 
@@ -49,7 +49,7 @@ contractual todavía requiere la validación y aceptación de LKW:
   contraseña local consistente.
 
 **Verificado localmente** (resultado real del 28/07/2026)
-: **SQLite:** 111 pruebas y 639 aserciones. **PostgreSQL:** 111 pruebas y 639
+: **SQLite:** 230 pruebas y 1.422 aserciones. **PostgreSQL:** 230 pruebas y 1.422
   aserciones. **Pint:** 119 archivos sin observaciones. `app`, `db`, `mailpit`,
   `worker` y `scheduler` activos; worker y scheduler sin privilegios root;
   endpoints de salud correctos; imagen de producción arrancada; respaldo
@@ -67,10 +67,10 @@ contractual todavía requiere la validación y aceptación de LKW:
 
 ## Resultado de pruebas
 
-- **SQLite:** 111 pruebas, 639 aserciones, 0 fallos.
-- **PostgreSQL 16 (`lkw_test`):** 111 pruebas, 639 aserciones, 0 fallos.
+- **SQLite:** 230 pruebas, 1.422 aserciones, 0 fallos.
+- **PostgreSQL 16 (`lkw_test`):** 230 pruebas, 1.422 aserciones, 0 fallos.
 - **Pint:** 119 archivos, sin observaciones.
-- **Base vacía:** 22 migraciones y bootstrap inicial protegido.
+- **Base vacía:** 30 migraciones y bootstrap inicial protegido.
 
 ## Cómo levantarlo (resumen)
 

@@ -16,7 +16,7 @@ set -e
 # El código se monta desde Windows en desarrollo y ese montaje reemplaza los
 # propietarios definidos durante el build. Normalizar antes y después de los
 # comandos Artisan evita que PHP-FPM pierda acceso a vistas compiladas y logs.
-mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/app/private/importaciones
+mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs storage/app/private/importaciones storage/app/private/evidencias
 chown -R www-data:www-data storage bootstrap/cache || true
 chmod -R ug+rwX storage bootstrap/cache || true
 

@@ -18,6 +18,9 @@ ENV_FILE=.env.production bash scripts/respaldo_db.sh
 ```
 
 - `pg_dump` es de **solo lectura**: no modifica la base de origen.
+- La imagen incluye `postgresql16-client`, compatible con el servidor
+  PostgreSQL 16. No se debe generar el dump con un cliente de versión mayor:
+  puede producir instrucciones que el servidor 16 no reconozca al restaurar.
 - La carpeta `backups/` está **ignorada por Git** (no se versionan datos).
 - Recomendación: respaldo diario automático y retención de ≥7 copias, guardadas
   **fuera** del servidor y cifradas si contienen datos personales.
@@ -35,6 +38,16 @@ bash scripts/restaurar_db.sh backups/sg_lkw_AAAA-MM-DD_HHMMSS.sql.gz sg_lkw_rest
 ```
 
 ## Ensayo de respaldo → restauración (base temporal)
+
+Ensayo más reciente: **20/10/2026**, después de las 30 migraciones. El archivo
+`backups/sg_lkw_cronograma_verificado_20261020.sql.gz` se restauró mediante el
+script en `sg_lkw_restore_test_20261020_verificado`. Coinciden los conteos de
+usuarios/proformas/OS: **1 / 4 / 2**. La base principal no fue reemplazada.
+También se extrajo el respaldo privado a `backups/restauraciones/cronograma_20261020`
+y el archivo recuperado coincide por SHA-256 con su original.
+
+Las copias locales verifican el procedimiento, pero no sustituyen una copia
+cifrada fuera del equipo ni el ensayo con datos representativos en staging.
 
 Procedimiento seguro que **no** toca `sg_lkw`:
 
@@ -68,6 +81,35 @@ no fue reemplazada ni modificada por el procedimiento.
 
 La base restaurada se conservó temporalmente para revisión. El mismo ensayo debe
 repetirse en staging con datos representativos antes de producción.
+
+## Fotografías y otros archivos privados
+
+La base de datos conserva referencias a fotografías; `pg_dump` no incluye sus
+archivos. El respaldo completo necesita ambos componentes del mismo corte:
+
+```bash
+# En un host con acceso al directorio privado, o dentro del contenedor:
+sh scripts/respaldo_archivos.sh
+# Verifica SHA-256 y extrae SOLO en un directorio nuevo de revisión:
+sh scripts/restaurar_archivos.sh backups/archivos_privados_FECHA.tar.gz ensayo_archivos
+```
+
+El primer script incluye el directorio privado local (evidencias, miniaturas e
+importaciones). Produce un `.tar.gz` y su `.sha256`; ambos deben conservarse.
+El segundo rechaza archivos alterados, rutas que salgan del destino, enlaces y
+destinos existentes. Extrae en `backups/restauraciones/ensayo_archivos` y no
+reemplaza `storage`. Antes de una recuperación real se deben cotejar las rutas
+guardadas en `os_evidencias` con originales y miniaturas restauradas.
+
+En producción `docker-compose.prod.yml` monta un volumen privado `evidencias`
+persistente para fotografías y miniaturas. No borrar este volumen al desplegar.
+Si se configura S3, contratar/versionar y probar su respaldo por separado: estos
+scripts cubren archivos locales, no descargan objetos externos. Guardar copias
+fuera del host, con acceso restringido y cifrado. La programación y destino de
+las copias se configuran al aprobar LKW la infraestructura.
+
+Para un corte consistente, pausar temporalmente escrituras de la aplicación,
+respaldar BD y archivos, registrar juntos fecha/versiones y reabrir el servicio.
 
 ## Objetivos de recuperación (propuesta)
 

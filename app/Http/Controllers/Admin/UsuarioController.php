@@ -33,7 +33,7 @@ class UsuarioController extends Controller
         $activa = $this->sucursalActiva();
 
         $usuarios = User::with(['rol', 'sucursal'])
-            ->where('sucursal_id', $activa)
+            ->whereIn('sucursal_id', $request->user()->sucursalesFiltro())
             ->when($request->filled('q'), function ($q) use ($request) {
                 $t = '%'.$request->q.'%';
                 $q->where(fn ($w) => $w->where('name', 'like', $t)->orWhere('email', 'like', $t));
@@ -112,6 +112,7 @@ class UsuarioController extends Controller
     public function edit(User $usuario): mixed
     {
         $this->verificarSucursal($usuario);
+        $this->verificarAutoridad($usuario);
 
         return view('admin.usuarios.form', [
             'usuario' => $usuario->load(['rol', 'sucursal']),
@@ -123,6 +124,7 @@ class UsuarioController extends Controller
     public function update(Request $request, User $usuario): RedirectResponse
     {
         $this->verificarSucursal($usuario);
+        $this->verificarAutoridad($usuario);
         $datos = $this->validar($request, $usuario);
         $antes = $this->resumen($usuario);
 
@@ -164,6 +166,7 @@ class UsuarioController extends Controller
     public function toggleActivo(Request $request, User $usuario): RedirectResponse
     {
         $this->verificarSucursal($usuario);
+        $this->verificarAutoridad($usuario);
 
         if ($usuario->id === $request->user()->id) {
             return back()->with('error', 'No puedes desactivar tu propia cuenta.');
@@ -185,6 +188,7 @@ class UsuarioController extends Controller
     public function resetPassword(User $usuario): RedirectResponse
     {
         $this->verificarSucursal($usuario);
+        $this->verificarAutoridad($usuario);
 
         $tmp = $this->passwordTemporal();
         $usuario->update(['password' => Hash::make($tmp), 'must_change_password' => true]);
@@ -215,6 +219,17 @@ class UsuarioController extends Controller
     {
         if ((int) $usuario->sucursal_id !== $this->sucursalActiva()) {
             abort(404);
+        }
+    }
+
+    protected function verificarAutoridad(User $usuario): void
+    {
+        if (! request()->user()->puedeAdministrarUsuario($usuario)) {
+            RegistroAuditoria::registrar(Auditoria::ACCESO_DENEGADO, [
+                'modulo' => 'usuarios', 'resultado' => 'denegado',
+                'descripcion' => 'Intento de administrar una cuenta con autoridad superior.',
+            ]);
+            abort(403, 'No puedes administrar una cuenta con autoridad superior a la tuya.');
         }
     }
 

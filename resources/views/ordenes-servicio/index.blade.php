@@ -10,9 +10,11 @@
 <div class="pg-header">
     <div>
         <h1>Órdenes de servicio</h1>
-        <div class="sub">{{ $sucursal->nombre }} · Parte 2 y cierre del proceso de taller</div>
+        <div class="sub">{{ $sucursal?->nombre ?: 'Vista nacional — solo consulta' }} · Proceso de taller</div>
     </div>
-    <span class="os-contexto">Se abren desde una proforma aceptada</span>
+    @can('ordenes_servicio.crear')
+        <a class="btn btn-primario" href="{{ route('ordenes-servicio.create') }}">+ Nueva atención</a>
+    @endcan
 </div>
 
 <div class="card os-filtros">
@@ -69,7 +71,7 @@
                         <div class="sub">{{ $orden->nombre ?: 'Orden de servicio' }}</div>
                         @if($orden->es_prueba)<span class="os-demo-tag">DATOS DE PRUEBA</span>@endif
                     </td>
-                    <td>{{ $orden->fecha_recepcion->format('d/m/Y') }}</td>
+                    <td>{{ $orden->fecha_recepcion?->format('d/m/Y') ?: 'Sin recepción' }}</td>
                     <td>
                         <b>{{ $orden->cliente_empresa ?: $orden->cliente_nombre }}</b>
                         @if($orden->cliente_empresa)<div class="sub">{{ $orden->cliente_nombre }}</div>@endif

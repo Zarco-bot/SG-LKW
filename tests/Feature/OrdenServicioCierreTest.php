@@ -10,6 +10,30 @@ use App\Models\User;
 
 class OrdenServicioCierreTest extends Fase0TestCase
 {
+    public function test_informe_completo_y_ut_quedan_en_el_cierre_sin_exponer_costos(): void
+    {
+        [$jefe, , $orden] = $this->crearOrdenEnMantenimiento();
+        $this->guardarCosto($jefe, $orden, 409.75);
+        $orden->refresh();
+        $orden->update(['conclusiones_servicio' => null]);
+        $this->actingAs($jefe)->post(route('ordenes-servicio.preparar-cierre', $orden))
+            ->assertSessionHasErrors('conclusiones_servicio');
+        $orden->update(['conclusiones_servicio' => 'Servicio verificado satisfactoriamente.']);
+        $orden->registrosUtDiarios()->create([
+            'fecha' => today(), 'tecnico_nombre' => 'Técnico final', 'ut' => 1.25,
+            'observacion' => 'Trabajo realizado', 'creado_por' => $jefe->id, 'actualizado_por' => $jefe->id,
+        ]);
+        $this->actingAs($jefe)->post(route('ordenes-servicio.preparar-cierre', $orden))->assertSessionHasNoErrors();
+        $this->actingAs($jefe)->post(route('ordenes-servicio.cerrar', $orden))->assertSessionHasNoErrors();
+        $cierre = $orden->fresh()->cierres()->firstOrFail();
+        $this->assertSame('Servicio verificado satisfactoriamente.', data_get($cierre->documento_snapshot, 'servicio.conclusiones'));
+        $this->assertSame('Dos filtros instalados.', data_get($cierre->documento_snapshot, 'servicio.repuestos_utilizados'));
+        $this->assertEquals(1.25, data_get($cierre->documento_snapshot, 'servicio.registros_ut_diarios.0.ut'));
+        $this->actingAs($jefe)->get(route('ordenes-servicio.documentos.show', [$orden, $cierre]))
+            ->assertOk()->assertSee('Servicio verificado satisfactoriamente.')
+            ->assertSee('Dos filtros instalados.')->assertDontSee('costo_total_interno');
+    }
+
     public function test_edita_campos_definitivos_y_detecta_edicion_con_version_vencida(): void
     {
         [$jefe, , $orden] = $this->crearOrden();
@@ -186,7 +210,14 @@ class OrdenServicioCierreTest extends Fase0TestCase
     public function test_no_prepara_cierre_con_ampliacion_activa_o_sin_costo(): void
     {
         [$jefe, , $orden] = $this->crearOrdenEnMantenimiento();
-        $orden->update(['diagnostico_actual' => 'Diagnóstico final registrado.']);
+        $orden->update([
+            'diagnostico_actual' => 'Diagnóstico final registrado.',
+            'antecedentes_servicio' => 'Solicitud del cliente.',
+            'acciones_realizadas' => 'Mantenimiento autorizado realizado.',
+            'conclusiones_servicio' => 'Verificación completa.',
+            'recomendaciones' => 'Revisión periódica.',
+            'repuestos_utilizados' => 'Sin repuestos adicionales.',
+        ]);
 
         $this->actingAs($jefe)
             ->post(route('ordenes-servicio.preparar-cierre', $orden))
@@ -410,6 +441,10 @@ class OrdenServicioCierreTest extends Fase0TestCase
             ->put(route('ordenes-servicio.update', $orden), $this->payloadOrden($orden, [
                 'costo_total_interno' => $costo,
                 'diagnostico_actual' => 'Mantenimiento realizado y verificado.',
+                'antecedentes_servicio' => 'El cliente reportó una falla durante el uso.',
+                'acciones_realizadas' => 'Se verificó el vehículo y se sustituyó el filtro.',
+                'conclusiones_servicio' => 'Se completó el mantenimiento y la verificación final.',
+                'repuestos_utilizados' => 'Dos filtros instalados.',
                 'recomendaciones' => 'Realizar el siguiente control según kilometraje.',
                 'forma_contacto_cliente' => 'whatsapp',
                 'numero_orden_cliente' => 'ORDEN-CLIENTE-2026',

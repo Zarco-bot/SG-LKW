@@ -2,6 +2,31 @@
 
 ## Cómo ejecutar
 
+La evidencia de la implementación del cronograma de octubre está en
+`EVIDENCIAS_TECNICAS_2026-10-20.md`. Las cifras de julio de este archivo son
+históricas, no el estado actual de la suite.
+
+### Controles añadidos en octubre de 2026
+
+- `Feature/VistaNacionalTest`: elección expresa, consultas consolidadas de OS
+  y proformas, bloqueo de escritura y revocación de alcance.
+- `Feature/JerarquiaAdministrativaTest`: reset, activación, edición y roles
+  frente a cuentas superiores; permite administrar cuentas subordinadas.
+- `Unit/BackupArchivosTest`: respaldo/restauración de fotografías sintéticas
+  en directorios temporales; rechazo de archivos alterados y destinos inseguros.
+
+Estas pruebas usan SQLite en memoria o archivos sintéticos aislados. Las cifras
+del apartado histórico siguiente corresponden únicamente al 28/07/2026 y no
+representan el número actual de pruebas.
+
+```bash
+docker compose exec -T -e APP_ENV=testing -e DB_CONNECTION=sqlite \
+  -e DB_DATABASE=:memory: -e SESSION_DRIVER=array -e CACHE_STORE=array \
+  app vendor/bin/phpunit --filter 'VistaNacionalTest|JerarquiaAdministrativaTest|BackupArchivosTest'
+```
+
+### Suite completa
+
 La suite rápida usa **SQLite en memoria** y la segunda suite usa una base
 PostgreSQL exclusiva llamada `lkw_test`. Ninguna toca `sg_lkw`.
 

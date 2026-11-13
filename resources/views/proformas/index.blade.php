@@ -5,7 +5,7 @@
 <div class="pg-header">
     <div>
         <h1>Proformas de servicio</h1>
-        <div class="sub">{{ $sucursal->nombre }} · Parte 1 del proceso de servicio</div>
+        <div class="sub">{{ $sucursal?->nombre ?: 'Vista nacional — solo consulta' }} · Proformas del proceso de servicio</div>
     </div>
     @can('proformas.crear')
         <a class="btn btn-primario" href="{{ route('proformas.create') }}">+ Nueva proforma</a>

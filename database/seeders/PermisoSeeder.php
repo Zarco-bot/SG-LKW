@@ -18,8 +18,8 @@ class PermisoSeeder extends Seeder
         'roles' => ['Roles y permisos',           ['ver', 'crear', 'editar']],
         'sucursales' => ['Sucursales',                 ['ver', 'editar']],
         'auditoria' => ['Bitacora de auditoria',      ['ver']],
-        'proformas' => ['Proformas de servicio',       ['ver', 'crear', 'editar', 'aceptar', 'anular', 'eliminar']],
-        'ordenes_servicio' => ['Ordenes de servicio', ['ver', 'crear', 'editar', 'cerrar', 'reabrir', 'anular', 'aprobar_excepcion_ratio']],
+        'proformas' => ['Proformas de servicio',       ['ver', 'crear', 'editar', 'aceptar', 'anular', 'eliminar', 'desbloquear_aprobado']],
+        'ordenes_servicio' => ['Ordenes de servicio', ['ver', 'crear', 'editar', 'cerrar', 'reabrir', 'anular', 'aprobar_excepcion_ratio', 'registrar_ut']],
         'parametros_proforma' => ['Parametros globales de proforma', ['ver', 'editar']],
         // Privilegios especiales que NO se otorgan con el comodin usuarios.*:
         // otorgar_nacional permite conceder alcance nacional a otros usuarios.
@@ -40,7 +40,9 @@ class PermisoSeeder extends Seeder
         'cerrar' => 'Cerrar',
         'reabrir' => 'Reabrir',
         'aprobar_excepcion_ratio' => 'Aprobar excepción de indicador',
+        'desbloquear_aprobado' => 'Autorizar cambio de un trabajo aprobado',
         'otorgar_nacional' => 'Otorgar alcance nacional',
+        'registrar_ut' => 'Registrar UT diarias por técnico',
     ];
 
     public function run(): void

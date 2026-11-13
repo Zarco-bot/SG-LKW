@@ -121,7 +121,7 @@ class CierreOrdenServicio
             if ($resumen['costo_minimo_conocido'] > $resumen['costo'] + 0.005) {
                 throw ValidationException::withMessages([
                     'costo_total_interno' => sprintf(
-                        'El costo total no puede ser menor al costo conocido de los repuestos aceptados (Bs. %.2f).',
+                        'El costo total no puede ser menor a los costos conocidos de los conceptos aceptados (Bs. %.2f).',
                         $resumen['costo_minimo_conocido']
                     ),
                 ]);
@@ -451,6 +451,17 @@ class CierreOrdenServicio
         if (trim((string) $orden->jefe_taller_responsable) === '') {
             $errores['jefe_taller_responsable'] = 'Registra al Jefe de Taller responsable.';
         }
+        foreach ([
+            'antecedentes_servicio' => 'los antecedentes',
+            'acciones_realizadas' => 'las acciones realizadas',
+            'conclusiones_servicio' => 'las conclusiones',
+            'recomendaciones' => 'las recomendaciones',
+            'repuestos_utilizados' => 'los repuestos usados o entregados',
+        ] as $campo => $etiqueta) {
+            if (trim((string) $orden->{$campo}) === '') {
+                $errores[$campo] = "Completa {$etiqueta} del informe técnico. Si no aplica, registra No corresponde.";
+            }
+        }
         if ($errores !== []) {
             throw ValidationException::withMessages($errores);
         }
@@ -483,7 +494,7 @@ class CierreOrdenServicio
             : $proforma->items()->get();
 
         return round((float) $items
-            ->where('tipo', 'repuesto')
+            ->where('tipo', '!=', 'mano_obra')
             ->where('decision_cliente', 'aceptado')
             ->sum(fn (ProformaItem $item) => (float) $item->cantidad
                 * (float) ($item->costo_compra_unitario ?? 0)), 2);
@@ -514,14 +525,42 @@ class CierreOrdenServicio
         int $version,
         mixed $momento
     ): array {
-        $orden->loadMissing('sucursal');
+        $orden->loadMissing([
+            'sucursal',
+            'checklist',
+            'trabajosCorrectivos',
+            'serviciosRecomendados',
+            'marcasDano',
+            'evidencias',
+            'registrosUtDiarios',
+        ]);
         $proforma->loadMissing(['items', 'aceptacion']);
-        $inventario = collect(config('orden_servicio.inventario_recepcion', []))
-            ->map(fn (string $etiqueta, string $clave) => [
-                'clave' => $clave,
-                'etiqueta' => $etiqueta,
-                'presente' => (bool) data_get($orden->inventario_recepcion, $clave, false),
-            ])->values()->all();
+
+        // El inventario sale del modelo: así una OS antigua conserva en su
+        // documento final exactamente el catálogo con el que se registró.
+        $inventario = $orden->inventarioParaMostrar();
+
+        // Bloques de casillas del formulario, con la etiqueta vigente al
+        // guardarlos. Solo se incluyen los marcados.
+        $checklist = [];
+        foreach ((array) config('orden_servicio.checklist_categorias', []) as $categoria => $definicion) {
+            if ($categoria === 'inventario') {
+                continue; // ya va aparte, en recepción
+            }
+            $filas = $orden->checklist
+                ->where('categoria', $categoria)
+                ->map(fn ($r) => [
+                    'clave' => $r->item_clave,
+                    'etiqueta' => $r->item_etiqueta,
+                    'valor' => $r->valor,
+                ])->values()->all();
+            if ($filas !== []) {
+                $checklist[$categoria] = [
+                    'titulo' => $definicion[0] ?? $categoria,
+                    'items' => $filas,
+                ];
+            }
+        }
         $items = $proforma->items
             ->where('decision_cliente', 'aceptado')
             ->sortBy(fn (ProformaItem $item) => sprintf(
@@ -599,9 +638,58 @@ class CierreOrdenServicio
                 'observaciones' => $orden->observaciones_recepcion,
             ],
             'servicio' => [
+                'antecedentes' => $orden->antecedentes_servicio,
                 'diagnostico' => $orden->diagnostico_actual,
+                'acciones' => $orden->acciones_realizadas,
+                'conclusiones' => $orden->conclusiones_servicio,
+                'repuestos_utilizados' => $orden->repuestos_utilizados,
                 'recomendaciones' => $orden->recomendaciones,
                 'items' => $items,
+                'registros_ut_diarios' => $orden->registrosUtDiarios
+                    ->map(fn ($registro) => [
+                        'fecha' => $registro->fecha->format('Y-m-d'),
+                        'tecnico_nombre' => $registro->tecnico_nombre,
+                        'ut' => (float) $registro->ut,
+                        'observacion' => $registro->observacion,
+                    ])->values()->all(),
+                // Bloques del formulario impreso: quedan dentro de la copia
+                // inalterable, igual que el resto del documento.
+                'bloques' => $checklist,
+                'trabajos_correctivos' => $orden->trabajosCorrectivos
+                    ->map(fn ($t) => ['orden' => $t->orden, 'descripcion' => $t->descripcion])
+                    ->values()->all(),
+                'servicios_recomendados' => $orden->serviciosRecomendados
+                    ->map(fn ($r) => [
+                        'orden' => $r->orden,
+                        'descripcion' => $r->descripcion,
+                        'kilometraje' => $r->kilometraje,
+                        'horas' => $r->horas !== null ? (float) $r->horas : null,
+                    ])->values()->all(),
+                // Estado físico registrado en la recepción. Las marcas van con
+                // su posición para poder redibujar el diagrama tal cual quedó;
+                // de las fotografías se guarda la referencia, no la imagen.
+                'marcas_dano' => $orden->marcasDano
+                    ->map(fn ($m) => [
+                        'orden' => $m->orden,
+                        'vista' => $m->vista,
+                        'vista_etiqueta' => $m->vistaEtiqueta(),
+                        'pos_x' => (float) $m->pos_x,
+                        'pos_y' => (float) $m->pos_y,
+                        'tipo' => $m->tipo,
+                        'tipo_etiqueta' => $m->tipo_etiqueta,
+                        'observacion' => $m->observacion,
+                    ])->values()->all(),
+                'evidencias' => $orden->evidencias
+                    ->map(fn ($e) => [
+                        'orden' => $e->orden,
+                        'disco' => $e->disco,
+                        'ruta' => $e->ruta,
+                        'ruta_miniatura' => $e->ruta_miniatura,
+                        'nombre_original' => $e->nombre_original,
+                        'mime' => $e->mime,
+                        'tamano_bytes' => (int) $e->tamano_bytes,
+                        'descripcion' => $e->descripcion,
+                    ])->values()->all(),
             ],
             'proforma_final' => [
                 'numero' => $proforma->numero,

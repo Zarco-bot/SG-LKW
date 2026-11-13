@@ -9,7 +9,8 @@
         <h1>Mi trabajo de hoy</h1>
         <div class="sub">
             {{ $u->name }} · {{ $u->rol_label }}
-            @if($sucursalActiva) · {{ $sucursalActiva->nombre }} @endif
+            @if($u->enVistaNacional()) · Vista nacional de solo consulta
+            @elseif($sucursalActiva) · {{ $sucursalActiva->nombre }} @endif
         </div>
     </div>
 </div>
@@ -47,6 +48,13 @@
 @if($u->can('proformas.ver') || $u->can('ordenes_servicio.ver'))
 <div class="sub" style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--tx-suave);font-weight:700;margin:18px 0 8px">Fase 1 · Servicio</div>
 <div class="accesos">
+    @can('ordenes_servicio.crear')
+    <a class="acceso" href="{{ route('ordenes-servicio.create') }}">
+        <div class="ic"><x-icon name="edit"/></div>
+        <h3>Nueva atención</h3>
+        <p>Abrir la OS con los datos del cliente y preparar la primera proforma</p>
+    </a>
+    @endcan
     @can('proformas.ver')
     <a class="acceso" href="{{ route('proformas.index') }}">
         <div class="ic"><x-icon name="edit"/></div>
@@ -59,7 +67,7 @@
     <a class="acceso" href="{{ route('ordenes-servicio.index') }}">
         <div class="ic"><x-icon name="truck"/></div>
         <h3>Órdenes de servicio</h3>
-        <p>Abrir la OS, seguir el trabajo y revisar ampliaciones de la parte 2</p>
+        <p>Seguir cada atención desde el primer acuerdo hasta el cierre del servicio</p>
         <span class="badge-fase" style="color:#815000;background:#fff1d4;border-color:#e7b85d">Corte inicial con orden de prueba</span>
     </a>
     @endcan

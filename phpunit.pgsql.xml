@@ -25,6 +25,14 @@
         </testsuite>
     </testsuites>
     <php>
+        <!--
+            Igual que en phpunit.xml: Laravel lee $_SERVER antes que $_ENV, y
+            PHPUnit solo escribe $_ENV. Sin estos <server> ganaba el entorno del
+            contenedor y la suite apuntaba a sg_lkw en vez de a lkw_test.
+        -->
+        <server name="APP_ENV" value="testing" force="true"/>
+        <server name="DB_CONNECTION" value="pgsql" force="true"/>
+        <server name="DB_DATABASE" value="lkw_test" force="true"/>
         <env name="APP_ENV" value="testing" force="true"/>
         <env name="APP_KEY" value="base64:xnDtm114ih4cRsuTHDwwRlHI2XqHin/hTfAOcpUlm+8=" force="true"/>
         <env name="APP_DEBUG" value="true" force="true"/>

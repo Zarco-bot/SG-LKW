@@ -72,7 +72,7 @@ class User extends Authenticatable
 
     public function esSuperadmin(): bool
     {
-        return $this->rol?->slug === 'superadmin';
+        return $this->activo && $this->rol?->activo && $this->rol?->slug === 'superadmin';
     }
 
     /**
@@ -82,6 +82,9 @@ class User extends Authenticatable
     public function tienePermiso(string $slug): bool
     {
         if (! $this->activo) {
+            return false;
+        }
+        if ($this->enVistaNacional() && ! str_ends_with($slug, '.ver')) {
             return false;
         }
         if ($this->esSuperadmin()) {
@@ -105,7 +108,14 @@ class User extends Authenticatable
 
     public function esNacional(): bool
     {
-        return $this->esSuperadmin() || $this->alcanceEfectivo() === 'nacional';
+        return $this->activo && $this->rol?->activo
+            && ($this->esSuperadmin() || $this->alcanceEfectivo() === 'nacional');
+    }
+
+    /** Contexto elegido expresamente: consolidado nacional de solo consulta. */
+    public function enVistaNacional(): bool
+    {
+        return session('vista_nacional', false) === true && $this->esNacional();
     }
 
     /**
@@ -139,14 +149,43 @@ class User extends Authenticatable
 
     /**
      * Sucursales que filtran las consultas segun la sucursal ACTIVA de la
-     * sesion. En la Fase 0 siempre es exactamente una (no existe "todas").
+     * sesion: una sucursal de trabajo o las autorizadas de la vista nacional.
      * Devuelve [] si aun no se eligio (el middleware obliga a elegir antes).
      */
     public function sucursalesFiltro(): array
     {
+        if ($this->enVistaNacional()) {
+            return $this->sucursalesAutorizadas()->modelKeys();
+        }
         $activa = (int) session('sucursal_activa_id', 0);
 
         return $activa > 0 ? [$activa] : [];
+    }
+
+    public function puedeConsultarSucursal(int $sucursalId): bool
+    {
+        return in_array($sucursalId, array_map('intval', $this->sucursalesFiltro()), true);
+    }
+
+    /** Un administrador nunca puede controlar cuentas superiores a la suya. */
+    public function puedeAdministrarUsuario(User $destino): bool
+    {
+        if (! $this->activo || ! $this->rol?->activo) {
+            return false;
+        }
+        if ($this->esSuperadmin()) {
+            return true;
+        }
+        if ($destino->rol?->slug === 'superadmin') {
+            return false;
+        }
+        if ($destino->alcanceEfectivo() === 'nacional' && ! $this->esNacional()) {
+            return false;
+        }
+
+        $permisosDestino = $destino->rol?->permisos()->pluck('slug')->all() ?? [];
+
+        return empty(array_diff($permisosDestino, $this->permisosEfectivos()));
     }
 
     public function scopeActivos($query)

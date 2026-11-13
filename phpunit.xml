@@ -17,13 +17,27 @@
         </include>
     </source>
     <!--
-        force="true" es OBLIGATORIO: sin el, las variables reales del contenedor
-        Docker (APP_ENV=local, DB_CONNECTION=pgsql, DB_DATABASE=lkw_sg, DB_HOST=db)
-        pisan estos valores y las pruebas corren como "local" -> CSRF activo -> 419,
-        y peor: contra la base de desarrollo. Con force="true" la configuracion de
-        pruebas SIEMPRE gana, se ejecuta sobre SQLite en memoria y NUNCA toca lkw_sg.
+        force="true" NO BASTA por si solo.
+
+        Laravel lee las variables con este orden de adaptadores: $_SERVER primero,
+        $_ENV despues. PHPUnit, con force="true", escribe en $_ENV y en putenv(),
+        pero NO en $_SERVER. Docker Compose inyecta el .env del proyecto en
+        $_SERVER (APP_ENV=local, DB_CONNECTION=pgsql, DB_DATABASE=sg_lkw), asi que
+        ganaba "local": CSRF activo -> todo POST devolvia 419, y la suite corria
+        con RefreshDatabase CONTRA LA BASE DE DESARROLLO, borrandola en cada pasada.
+
+        Por eso cada variable critica se declara ademas como <server>, que si
+        escribe en $_SERVER. Y tests/TestCase.php lo verifica antes de arrancar.
     -->
     <php>
+        <server name="APP_ENV" value="testing" force="true"/>
+        <server name="DB_CONNECTION" value="sqlite" force="true"/>
+        <server name="DB_DATABASE" value=":memory:" force="true"/>
+        <server name="DB_HOST" value="127.0.0.1" force="true"/>
+        <server name="CACHE_STORE" value="array" force="true"/>
+        <server name="SESSION_DRIVER" value="array" force="true"/>
+        <server name="QUEUE_CONNECTION" value="sync" force="true"/>
+        <server name="MAIL_MAILER" value="array" force="true"/>
         <env name="APP_ENV" value="testing" force="true"/>
         <!-- Clave de cifrado SOLO para pruebas. No es un secreto de produccion. -->
         <env name="APP_KEY" value="base64:xnDtm114ih4cRsuTHDwwRlHI2XqHin/hTfAOcpUlm+8=" force="true"/>

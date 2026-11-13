@@ -141,9 +141,83 @@
     </section>
 
     <div class="os-doc-columns">
-        <section><h2>DIAGNÓSTICO / RESUMEN</h2><p>{{ data_get($documento, 'servicio.diagnostico') ?: '—' }}</p></section>
-        <section><h2>RECOMENDACIONES</h2><p>{{ data_get($documento, 'servicio.recomendaciones') ?: 'Sin recomendaciones' }}</p></section>
+        @foreach(['antecedentes' => 'ANTECEDENTES', 'diagnostico' => 'DIAGNÓSTICO / RESUMEN', 'acciones' => 'ACCIONES REALIZADAS', 'conclusiones' => 'CONCLUSIONES', 'recomendaciones' => 'RECOMENDACIONES', 'repuestos_utilizados' => 'REPUESTOS USADOS O ENTREGADOS'] as $claveInforme => $tituloInforme)
+            @if(data_get($documento, 'servicio.'.$claveInforme))
+                <section><h2>{{ $tituloInforme }}</h2><p style="white-space:pre-line">{{ data_get($documento, 'servicio.'.$claveInforme) }}</p></section>
+            @endif
+        @endforeach
     </div>
+
+    @foreach((array) data_get($documento, 'servicio.bloques', []) as $bloque)
+        <section class="os-doc-service">
+            <h2>{{ data_get($bloque, 'titulo') }}</h2>
+            <table><thead><tr><th>Control</th><th>Registro</th></tr></thead><tbody>
+                @foreach((array) data_get($bloque, 'items', []) as $respuesta)
+                    <tr><td>{{ data_get($respuesta, 'etiqueta') }}</td><td>{{ \Illuminate\Support\Str::headline(data_get($respuesta, 'valor', '')) }}</td></tr>
+                @endforeach
+            </tbody></table>
+        </section>
+    @endforeach
+
+    @if(data_get($documento, 'servicio.trabajos_correctivos'))
+        <section class="os-doc-service">
+            <h2>TRABAJOS CORRECTIVOS REGISTRADOS</h2>
+            <table><thead><tr><th>N.º</th><th>Descripción</th></tr></thead><tbody>
+                @foreach(data_get($documento, 'servicio.trabajos_correctivos', []) as $trabajo)
+                    <tr><td>{{ data_get($trabajo, 'orden') }}</td><td>{{ data_get($trabajo, 'descripcion') }}</td></tr>
+                @endforeach
+            </tbody></table>
+        </section>
+    @endif
+
+    @if(data_get($documento, 'servicio.servicios_recomendados'))
+        <section class="os-doc-service">
+            <h2>SERVICIOS RECOMENDADOS</h2>
+            <table><thead><tr><th>Descripción</th><th>Kilometraje</th><th>Horas</th></tr></thead><tbody>
+                @foreach(data_get($documento, 'servicio.servicios_recomendados', []) as $recomendado)
+                    <tr><td>{{ data_get($recomendado, 'descripcion') }}</td><td>{{ data_get($recomendado, 'kilometraje') ?? '—' }}</td><td>{{ data_get($recomendado, 'horas') ?? '—' }}</td></tr>
+                @endforeach
+            </tbody></table>
+        </section>
+    @endif
+
+    @if(data_get($documento, 'servicio.marcas_dano'))
+        <section class="os-doc-service">
+            <h2>ESTADO FÍSICO REGISTRADO</h2>
+            <table><thead><tr><th>Vista</th><th>Tipo</th><th>Observación</th></tr></thead><tbody>
+                @foreach(data_get($documento, 'servicio.marcas_dano', []) as $marca)
+                    <tr><td>{{ data_get($marca, 'vista_etiqueta') }}</td><td>{{ data_get($marca, 'tipo_etiqueta') }}</td><td>{{ data_get($marca, 'observacion') ?: '—' }}</td></tr>
+                @endforeach
+            </tbody></table>
+        </section>
+    @endif
+
+    @if(data_get($documento, 'servicio.evidencias'))
+        <section class="os-doc-service">
+            <h2>FOTOGRAFÍAS DEL ESTADO DEL VEHÍCULO</h2>
+            <div style="display:flex;flex-wrap:wrap;gap:12px">
+                @foreach(data_get($documento, 'servicio.evidencias', []) as $indiceFoto => $foto)
+                    <figure style="margin:0;max-width:180px;break-inside:avoid">
+                        <a href="{{ route('ordenes-servicio.documentos.foto', [$orden, $cierre, $indiceFoto]) }}" target="_blank" rel="noopener">
+                            <img src="{{ route('ordenes-servicio.documentos.foto', [$orden, $cierre, $indiceFoto, 'miniatura' => 1]) }}" alt="{{ data_get($foto, 'descripcion') ?: 'Estado del vehículo' }}" style="max-width:180px;max-height:150px;object-fit:contain" loading="eager">
+                        </a>
+                        <figcaption>{{ data_get($foto, 'descripcion') ?: data_get($foto, 'nombre_original') }}</figcaption>
+                    </figure>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+    @if(data_get($documento, 'servicio.registros_ut_diarios'))
+        <details class="os-doc-service no-print">
+            <summary>Registro interno de UT de esta versión</summary>
+            <table><thead><tr><th>Fecha</th><th>Técnico</th><th>UT realizadas</th><th>Observación</th></tr></thead><tbody>
+                @foreach(data_get($documento, 'servicio.registros_ut_diarios', []) as $registroUt)
+                    <tr><td>{{ $fecha(data_get($registroUt, 'fecha')) }}</td><td>{{ data_get($registroUt, 'tecnico_nombre') }}</td><td>{{ data_get($registroUt, 'ut') }}</td><td>{{ data_get($registroUt, 'observacion') }}</td></tr>
+                @endforeach
+            </tbody></table>
+        </details>
+    @endif
 
     @if($tieneEntrega)
         <section class="os-doc-grid cuatro os-doc-reception">

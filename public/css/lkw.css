@@ -200,3 +200,76 @@ a.acceso:hover{border-color:var(--azul);color:var(--tx)}
   .contenido{padding:12px 10px 32px}
 }
 @media print{.sidebar,.topbar,.no-print{display:none!important}.principal{margin-left:0}}
+
+/* ============================================================
+   SUPERFICIE DE TRABAJO
+   El fondo de la aplicacion usa un gris frio suave para separar el
+   contenido de las hojas y tablas sin perder contraste. El negro se
+   reserva para el navegador o elementos de marca, no para el area de
+   trabajo: sobre negro varias etiquetas administrativas quedaban
+   ilegibles porque heredaban los colores del tema claro.
+   ============================================================ */
+:root{
+  --fondo:#eef2f5;
+  --sobre-fondo:#1f2933;
+  --sobre-fondo-suave:#5b6770;
+  --sobre-fondo-enlace:#1e5aa8;
+}
+.pg-header h1,
+.contenido>h1,.contenido>h2,.contenido>h3{color:var(--sobre-fondo)}
+.pg-header .sub,.migas,.migas a,.contenido>p{color:var(--sobre-fondo-suave)}
+.migas a:hover,.contenido>p a{color:var(--sobre-fondo-enlace)}
+/* La paginacion vive sobre el escritorio: los numeros sin caja y el
+   resumen movil necesitan el mismo tratamiento. */
+.pag .puntos,.pag-info{color:var(--sobre-fondo-suave)}
+/* El degradado del acceso se apagaba contra el negro. */
+.auth-wrap{background:radial-gradient(900px 400px at 80% -10%,rgba(30,90,168,.28),transparent 60%),var(--fondo)}
+@media print{
+  /* En papel el escritorio no existe. */
+  :root{--fondo:#ffffff}
+  .pg-header h1,.contenido>h1,.contenido>h2,.contenido>h3{color:var(--tx)}
+  .pg-header .sub,.migas,.migas a,.contenido>p{color:var(--tx-suave)}
+}
+
+/* ============================================================
+   REFINAMIENTO DE INTERFAZ
+   Jerarquia visual sobria para el trabajo diario en escritorio.
+   No modifica el comportamiento de los formularios ni de las rutas.
+   ============================================================ */
+:root{
+  --fondo:#edf1f4;
+  --sup:#ffffff;
+  --sup2:#f7f9fb;
+  --borde:#d7e0e7;
+  --borde2:#b9c6d0;
+  --somb:0 2px 8px rgba(20,47,75,.06);
+}
+body.lkw{background:var(--fondo);color:var(--tx)}
+.sidebar{box-shadow:2px 0 12px rgba(20,47,75,.10)}
+.sidebar-nav{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+.nav-link{transition:background .15s ease,color .15s ease,transform .15s ease}
+.nav-link:hover{transform:translateX(2px)}
+.nav-link.activo{box-shadow:inset 3px 0 0 #b9d4f2}
+.topbar{box-shadow:0 1px 5px rgba(20,47,75,.06)}
+.contenido{max-width:1320px;padding:22px 24px 48px}
+.pg-header{margin:0 0 18px;align-items:center}
+.pg-header h1{font-size:21px;letter-spacing:-.01em}
+.pg-header .sub{font-size:12.5px;margin-top:4px}
+.card,.panel{background:var(--sup);border:1px solid var(--borde);border-radius:10px;box-shadow:var(--somb)}
+.card{overflow:hidden}
+.filtros{background:var(--sup2);border-bottom:1px solid var(--borde);border-radius:10px 10px 0 0}
+.tabla thead th{background:#eef3f7;color:#536474;border-bottom-color:var(--borde2)}
+.tabla tbody td{color:var(--tx-medio)}
+.tabla tbody tr:hover{background:#f3f7fb}
+.tabla tbody tr:last-child td{border-bottom:0}
+.btn{transition:background .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease,transform .15s ease}
+.btn:hover{transform:translateY(-1px)}
+.btn-primario{box-shadow:0 2px 5px rgba(30,90,168,.18)}
+.btn-sec{background:#fff}
+.btn-sec:hover{box-shadow:0 2px 5px rgba(20,47,75,.08)}
+.control:focus,.filtros input:focus,.filtros select:focus{outline:none;box-shadow:0 0 0 3px rgba(30,90,168,.16);border-color:var(--azul)}
+.vacio{background:#fbfcfd}
+@media(max-width:640px){
+  .contenido{padding:16px 12px 36px}
+  .pg-header{align-items:flex-start}
+}

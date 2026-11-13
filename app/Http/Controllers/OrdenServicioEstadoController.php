@@ -31,9 +31,17 @@ class OrdenServicioEstadoController extends Controller
                     'estado' => 'Solo una OS abierta puede iniciar mantenimiento.',
                 ]);
             }
+            $inicial = Proforma::whereKey($orden->proforma_inicial_id)->lockForUpdate()->first();
+            if (! $inicial || $inicial->estado !== Proforma::ACEPTADA) {
+                throw ValidationException::withMessages([
+                    'proforma_inicial' => 'Registra la aceptación de la proforma inicial antes de iniciar mantenimiento.',
+                ]);
+            }
             $orden->update([
                 'estado' => OrdenServicio::EN_MANTENIMIENTO,
                 'etapa' => 2,
+                'fecha_recepcion' => $orden->fecha_recepcion ?? today(),
+                'hora_recepcion' => $orden->hora_recepcion ?? now()->format('H:i:s'),
                 'actualizado_por' => $request->user()->id,
                 'lock_version' => $orden->lock_version + 1,
             ]);

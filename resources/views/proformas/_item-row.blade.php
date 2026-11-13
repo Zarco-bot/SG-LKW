@@ -2,17 +2,101 @@
     $dato = fn (string $campo, mixed $predeterminado = '') => $item[$campo] ?? $predeterminado;
     $prefijo = "items[{$key}]";
     $decision = (string) $dato('decision_cliente', 'pendiente');
+
+    // Una fila heredada pertenece a un acuerdo ya firmado. Se muestra completa,
+    // en verde y bloqueada, y NO lleva atributos name: el servidor conserva
+    // esas filas por su cuenta y nunca deben llegar desde el formulario.
+    $heredado = (bool) $dato('es_heredado', false);
+    $itemId = $dato('id');
+    $desbloqueos = $desbloqueos ?? collect();
+    $puedeAutorizar = $puedeAutorizar ?? false;
+    $solicitud = $itemId ? $desbloqueos->get($itemId) : null;
+    $moneda = fn ($v) => number_format((float) $v, 2, ',', '.');
 @endphp
+
+@if($heredado)
+    <tr class="pf-calc-row pf-row-heredada" data-tipo="{{ $tipo }}" data-decision="aceptado" data-heredado="1">
+        <td class="pf-row-number"><span class="pf-row-number-label">{{ $numero ?? 1 }}</span></td>
+        <td>
+            <span class="pf-heredado-texto">{{ $dato('descripcion') }}</span>
+            <span class="pf-heredado-marca">
+                <x-icon name="lock" style="width:10px;height:10px"/> Aprobado
+                @if($dato('proforma_numero') || $dato('origen_numero'))
+                    · {{ $dato('proforma_numero', $dato('origen_numero')) }}
+                @endif
+            </span>
+        </td>
+
+        @if($tipo === 'mano_obra')
+            <td class="pf-number">{{ $dato('ut') }}</td>
+            <td>{{ $dato('codigo_vw') }}</td>
+            <td>{{ $dato('codigo_lkw') }}</td>
+            <td class="pf-number">{{ $moneda($dato('precio_unitario', $costoPorUt)) }}</td>
+            <td class="pf-number pf-total-fijo">{{ $moneda($dato('total')) }}</td>
+        @elseif($tipo === 'repuesto')
+            <td class="pf-number">{{ $dato('cantidad') }}</td>
+            <td>{{ $dato('unidad') }}</td>
+            <td>{{ $dato('codigo_lkw') }}</td>
+            <td class="pf-number">{{ $moneda($dato('precio_unitario')) }}</td>
+            <td class="pf-number pf-total-fijo">{{ $moneda($dato('total')) }}</td>
+            <td class="pf-internal">{{ $dato('estado_compra') }}</td>
+            <td class="pf-internal pf-number">{{ $dato('cotizacion_hansa') ? $moneda($dato('cotizacion_hansa')) : '' }}</td>
+            <td class="pf-internal pf-number">{{ $dato('cotizacion_covimor') ? $moneda($dato('cotizacion_covimor')) : '' }}</td>
+            <td class="pf-internal">{{ $dato('proveedor_elegido') }}</td>
+            <td class="pf-internal pf-number">{{ $dato('costo_compra_unitario') ? $moneda($dato('costo_compra_unitario')) : '' }}</td>
+        @else
+            <td class="pf-number">{{ $dato('cantidad') }}</td>
+            <td>{{ $dato('unidad') }}</td>
+            <td>{{ $dato('codigo_lkw') }}</td>
+            <td class="pf-number">{{ $moneda($dato('precio_unitario')) }}</td>
+            <td class="pf-number pf-total-fijo">{{ $moneda($dato('total')) }}</td>
+        @endif
+
+        <td class="no-print pf-celda-candado">
+            @if($solicitud && $solicitud->estaPendiente())
+                <span class="pf-desbloqueo-estado esperando" title="{{ $solicitud->motivo }}">Esperando autorización</span>
+            @elseif($solicitud && $solicitud->estado === \App\Models\ProformaItemDesbloqueo::RECHAZADA)
+                <span class="pf-desbloqueo-estado rechazado" title="{{ $solicitud->observacion_resolucion }}">Cambio rechazado</span>
+            @elseif(! $soloLectura && $itemId)
+                <button type="button" class="pf-pedir-desbloqueo" data-item="{{ $itemId }}"
+                        data-descripcion="{{ $dato('descripcion') }}"
+                        title="Pedir autorización para cambiar este trabajo aprobado"
+                        aria-label="Pedir autorización para cambiar este trabajo aprobado">
+                    <x-icon name="lock" style="width:13px;height:13px"/>
+                </button>
+            @endif
+        </td>
+    </tr>
+
+@else
 <tr class="pf-calc-row {{ $decision === 'rechazado' ? 'pf-row-rejected' : '' }}"
     data-tipo="{{ $tipo }}" data-decision="{{ $decision }}">
     <td class="pf-row-number">
         <span class="pf-row-number-label">{{ $numero ?? 1 }}</span>
+        @if($itemId)
+            <input type="hidden" name="{{ $prefijo }}[id]" value="{{ $itemId }}" @disabled($soloLectura)>
+        @endif
         <input type="hidden" name="{{ $prefijo }}[decision_cliente]" value="{{ $dato('decision_cliente', 'pendiente') }}" @disabled($soloLectura)>
     </td>
     <td>
         <input type="hidden" name="{{ $prefijo }}[tipo]" value="{{ $tipo }}" @disabled($soloLectura)>
         <input name="{{ $prefijo }}[descripcion]" value="{{ $dato('descripcion') }}"
                placeholder="{{ $placeholder ?? 'Descripción' }}" maxlength="500" @disabled($soloLectura)>
+        @if($tipo !== 'mano_obra')
+            @php($factorReventa = data_get($proforma->parametros_economicos_snapshot, 'factores_reventa.'.$tipo))
+            <details class="pf-price-tools no-print">
+                <summary>Costo y precio sugerido</summary>
+                @if($tipo !== 'repuesto')
+                    <label>Costo interno Bs.
+                        <input class="pf-number" name="{{ $prefijo }}[costo_compra_unitario]" type="number" min="0" step="0.01" value="{{ $dato('costo_compra_unitario') }}" @disabled($soloLectura)>
+                    </label>
+                @endif
+                <span>{{ $factorReventa ? 'Factor vigente al crear: '.$factorReventa : 'Factor sin configurar por Gerencia.' }}</span>
+                @if($factorReventa && !$soloLectura)
+                    <button type="button" class="pf-aplicar-sugerencia">Usar costo × factor</button>
+                @endif
+            </details>
+        @endif
         @if($soloLectura && in_array($decision, ['aceptado', 'rechazado'], true))
             <span class="pf-row-decision pf-row-decision-{{ $decision }}">
                 {{ $decision === 'aceptado' ? 'Aceptado por el cliente' : 'No autorizado por el cliente' }}
@@ -60,3 +144,4 @@
         @endunless
     </td>
 </tr>
+@endif

@@ -77,7 +77,7 @@ class OrdenServicioFlujoTest extends Fase0TestCase
             ->assertForbidden();
     }
 
-    public function test_abre_una_sola_os_desde_una_proforma_aceptada(): void
+    public function test_contacto_abre_una_sola_os_y_aceptacion_habilita_mantenimiento(): void
     {
         $jefe = $this->crearUsuario('jefe_taller', 'LPZ');
 
@@ -93,7 +93,7 @@ class OrdenServicioFlujoTest extends Fase0TestCase
         $this->actingAs($jefe)
             ->get(route('proformas.show', $proforma->fresh()))
             ->assertOk()
-            ->assertSee('Abrir OS');
+            ->assertSee('Volver al expediente');
 
         $this->actingAs($jefe)
             ->post(route('ordenes-servicio.desde-proforma', $proforma))

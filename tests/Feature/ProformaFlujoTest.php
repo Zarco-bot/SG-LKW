@@ -84,13 +84,13 @@ class ProformaFlujoTest extends Fase0TestCase
         $this->assertSame(
             0,
             $proforma->items()->where('decision_cliente', '!=', 'aceptado')->count(),
-            'La proforma final de Parte 1 representa el acuerdo completo que abre la OS.'
+            'La proforma final de Parte 1 representa el acuerdo completo que habilita mantenimiento.'
         );
 
         $this->actingAs($jefe)
             ->get(route('proformas.show', $proforma))
             ->assertOk()
-            ->assertSee('Abrir OS');
+            ->assertSee('Volver al expediente');
 
         $this->actingAs($jefe)
             ->put(route('proformas.update', $proforma), $this->payload())

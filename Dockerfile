@@ -7,8 +7,18 @@
 FROM php:8.3-fpm-alpine
 
 # Dependencias del sistema y extensiones que usa Laravel + PostgreSQL
-RUN apk add --no-cache nginx supervisor postgresql-dev icu-dev libzip-dev oniguruma-dev bash \
-    && docker-php-ext-install pdo pdo_pgsql mbstring bcmath zip opcache intl
+#
+# gd + exif se usan SOLO para generar las miniaturas de las fotografias del
+# estado del vehiculo (Orden de Servicio). El resto de la aplicacion no las
+# necesita: getimagesize y la validacion de imagenes son nucleo de PHP.
+#
+# docker-php-ext-configure es obligatorio antes de instalar gd: sin el, gd se
+# compila unicamente con soporte PNG y las subidas admiten jpg y webp.
+# pg_dump debe ser de la misma versión mayor que el PostgreSQL 16 del proyecto.
+RUN apk add --no-cache nginx supervisor postgresql-dev postgresql16-client icu-dev libzip-dev oniguruma-dev bash \
+    libpng-dev libjpeg-turbo-dev freetype-dev libwebp-dev \
+    && docker-php-ext-configure gd --with-jpeg --with-freetype --with-webp \
+    && docker-php-ext-install pdo pdo_pgsql mbstring bcmath zip opcache intl gd exif
 
 # Composer (desde la imagen oficial)
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
@@ -31,7 +41,8 @@ RUN rm -f bootstrap/cache/*.php \
     && mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
     && composer dump-autoload --optimize \
     && chown -R www-data:www-data storage bootstrap/cache \
-    && cp docker/opcache.ini "$PHP_INI_DIR/conf.d/opcache.ini"
+    && cp docker/opcache.ini "$PHP_INI_DIR/conf.d/opcache.ini" \
+    && cp docker/subidas.ini "$PHP_INI_DIR/conf.d/subidas.ini"
 
 # Nginx + Supervisor
 COPY docker/nginx.conf /etc/nginx/http.d/default.conf

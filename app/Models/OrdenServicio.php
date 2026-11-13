@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 
 class OrdenServicio extends Model
 {
@@ -46,6 +47,7 @@ class OrdenServicio extends Model
         'vehiculo_kilometraje_salida', 'vehiculo_horas_salida',
         'jefe_taller_responsable', 'tecnico_asignado',
         'conformidad_cliente', 'conformidad_cliente_at',
+        'antecedentes_servicio', 'acciones_realizadas', 'conclusiones_servicio', 'repuestos_utilizados',
     ];
 
     protected function casts(): array
@@ -130,6 +132,104 @@ class OrdenServicio extends Model
     {
         return $this->hasMany(OrdenServicioCierre::class)
             ->orderByDesc('version');
+    }
+
+    // ==================== bloques operativos del formulario ====================
+
+    public function checklist()
+    {
+        return $this->hasMany(OsChecklistRespuesta::class, 'orden_servicio_id')
+            ->orderBy('categoria')
+            ->orderBy('orden');
+    }
+
+    public function trabajosCorrectivos()
+    {
+        return $this->hasMany(OsTrabajoCorrectivo::class, 'orden_servicio_id')
+            ->orderBy('orden');
+    }
+
+    public function serviciosRecomendados()
+    {
+        return $this->hasMany(OsServicioRecomendado::class, 'orden_servicio_id')
+            ->orderBy('orden');
+    }
+
+    /** Marcas del jefe de taller sobre el diagrama del vehículo. */
+    public function marcasDano()
+    {
+        return $this->hasMany(OsMarcaDano::class, 'orden_servicio_id')
+            ->orderBy('orden');
+    }
+
+    /** Fotografías del estado del vehículo. */
+    public function evidencias()
+    {
+        return $this->hasMany(OsEvidencia::class, 'orden_servicio_id')
+            ->orderBy('orden');
+    }
+
+    public function registrosUtDiarios()
+    {
+        return $this->hasMany(RegistroUtDiario::class, 'orden_servicio_id');
+    }
+
+    /**
+     * Respuestas de una categoría, indexadas por clave de ítem.
+     */
+    public function respuestasDe(string $categoria): Collection
+    {
+        return $this->checklist
+            ->where('categoria', $categoria)
+            ->keyBy('item_clave');
+    }
+
+    /**
+     * Inventario de la OS, compatible con las órdenes anteriores.
+     *
+     * Las OS nuevas guardan cada respuesta en os_checklist_respuestas. Las
+     * anteriores solo tienen el JSON inventario_recepcion: para esas se lee de
+     * ahí y se acompaña del catálogo con el que se registraron, incluidas las
+     * claves generales que el formulario impreso luego desglosó.
+     *
+     * @return array<int, array{clave: string, etiqueta: string, presente: bool, heredado: bool}>
+     */
+    public function inventarioParaMostrar(): array
+    {
+        $catalogo = (array) config('orden_servicio.inventario_recepcion', []);
+        $heredado = (array) config('orden_servicio.inventario_heredado', []);
+        $relacional = $this->respuestasDe(OsChecklistRespuesta::INVENTARIO);
+
+        if ($relacional->isNotEmpty()) {
+            return $relacional->map(fn (OsChecklistRespuesta $r) => [
+                'clave' => $r->item_clave,
+                'etiqueta' => $r->item_etiqueta ?: ($catalogo[$r->item_clave] ?? $r->item_clave),
+                'presente' => $r->marcado(),
+                'heredado' => ! array_key_exists($r->item_clave, $catalogo),
+            ])->values()->all();
+        }
+
+        // Orden anterior: el JSON manda, y se muestran también las claves
+        // generales que ya no están en el catálogo vigente.
+        $guardado = (array) ($this->inventario_recepcion ?? []);
+        $claves = $catalogo;
+        foreach ($guardado as $clave => $valor) {
+            if (! array_key_exists($clave, $claves)) {
+                $claves[$clave] = $heredado[$clave] ?? ucfirst(str_replace('_', ' ', $clave));
+            }
+        }
+
+        $filas = [];
+        foreach ($claves as $clave => $etiqueta) {
+            $filas[] = [
+                'clave' => $clave,
+                'etiqueta' => $etiqueta,
+                'presente' => (bool) ($guardado[$clave] ?? false),
+                'heredado' => ! array_key_exists($clave, $catalogo),
+            ];
+        }
+
+        return $filas;
     }
 
     public function ultimoCierre()

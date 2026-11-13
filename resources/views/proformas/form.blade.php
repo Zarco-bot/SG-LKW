@@ -1,10 +1,12 @@
 @extends('layouts.app')
 @section('titulo', $proforma->exists ? $proforma->numero : 'Nueva proforma')
 @section('contenido-class', 'contenido-ancho')
-@section('body-class', 'proforma-focus')
+@section('body-class', 'proforma-focus doc-modo')
 
 @push('styles')
+<link rel="stylesheet" href="{{ asset('css/documento.css') }}?v={{ @filemtime(public_path('css/documento.css')) ?: '1' }}">
 <link rel="stylesheet" href="{{ asset('css/proformas.css') }}?v={{ @filemtime(public_path('css/proformas.css')) ?: '1' }}">
+<style>.pf-quickfill input[type="search"]{height:32px;min-width:0;width:100%;box-sizing:border-box;border:1px solid #bdc6cf;border-radius:4px;background:#fff;padding:0 8px;font:inherit;font-size:12px}</style>
 @endpush
 
 @php
@@ -15,12 +17,26 @@
     $itemsAprobadosAnteriores = collect($itemsAprobadosAnteriores ?? $itemsRecibidos->filter(
         fn ($item) => (bool) data_get($item, 'es_heredado', false)
     ));
-    $itemsEntrada = $itemsRecibidos->reject(
-        fn ($item) => (bool) data_get($item, 'es_heredado', false)
-    );
-    $porTipo = $itemsEntrada->groupBy(fn ($item) => $item['tipo'] ?? '');
+    // Lo ya aprobado se muestra DENTRO de su tabla, en verde y bloqueado, para
+    // que la ampliación se lea como la continuación del mismo acuerdo y no
+    // como otro documento. Las filas heredadas no llevan name: el servidor las
+    // conserva por su cuenta y nunca llegan desde el formulario.
+    $itemsEntrada = $itemsRecibidos;
+    $porTipo = $itemsRecibidos
+        ->sortBy(fn ($item) => (bool) data_get($item, 'es_heredado', false) ? 0 : 1)
+        ->groupBy(fn ($item) => $item['tipo'] ?? '');
+    // Solicitudes de desbloqueo ya registradas, para saber qué mostrar en cada
+    // fila bloqueada. Una sola consulta por índice (proforma_id, estado).
+    $desbloqueos = $proforma->exists
+        ? \App\Models\ProformaItemDesbloqueo::where('proforma_id', $proforma->id)
+            ->get()
+            ->keyBy('proforma_item_id')
+        : collect();
+    $puedeAutorizar = auth()->user()->can('proformas.desbloquear_aprobado');
     $costoPorUt = (float) $valor('costo_por_ut_snapshot', 413);
-    $accionFormulario = $proforma->exists ? route('proformas.update', $proforma) : route('proformas.store');
+    $iniciaAtencion = request()->routeIs('ordenes-servicio.create');
+    $accionFormulario = $proforma->exists ? route('proformas.update', $proforma)
+        : route($iniciaAtencion ? 'ordenes-servicio.store' : 'proformas.store');
     $estadoClase = 'estado-'.($proforma->estado ?: \App\Models\Proforma::BORRADOR);
     $esParteDos = $proforma->etapa_servicio === 'parte_2';
     $ordenRelacionada = $proforma->ordenServicio;
@@ -58,88 +74,43 @@
 
 @section('content')
 <div class="proforma-workspace">
-    <div class="proforma-toolbar no-print">
+    {{-- Cabecera compacta: referencia, estado y acciones secundarias.
+         Todo lo que no es el documento se reduce a una sola linea. --}}
+    <div class="doc-cabecera no-print">
         <div>
-            <div class="migas">
-                <a href="{{ route('home') }}">Inicio</a> /
+            <div class="doc-ruta">
                 @if($proforma->ordenServicio)
                     <a href="{{ route('ordenes-servicio.show', $proforma->ordenServicio) }}">{{ $proforma->ordenServicio->numero }}</a> /
                 @else
                     <a href="{{ route('proformas.index') }}">Proformas</a> /
                 @endif
-                {{ $proforma->exists ? $proforma->numero : 'Nueva' }}
+                {{ $esParteDos ? 'Ampliación' : 'Parte 1' }}
             </div>
-            <div class="proforma-toolbar-title">
-                <h1>{{ $proforma->exists ? $proforma->numero : 'Nueva proforma de servicio' }}</h1>
+            <div class="doc-ref">
+                {{ $proforma->exists ? $proforma->numero : ($iniciaAtencion ? 'Nueva atención · Primera proforma' : 'Nueva proforma') }}
                 <span class="estado {{ $estadoClase }}">{{ $proforma->estado_label ?? 'Borrador' }}</span>
             </div>
-            <p>{{ $esParteDos
-                ? 'Parte 2: comunicar y acordar con el cliente los trabajos adicionales detectados en taller.'
-                : 'Parte 1: acordar con el cliente el trabajo inicial antes de abrir la orden de servicio.' }}</p>
         </div>
-        <div class="proforma-toolbar-actions">
+        <div class="doc-derecha">
             @if($editable)
-                @if($ordenRelacionada)
-                    <a class="btn btn-sec" href="{{ route('ordenes-servicio.show', $ordenRelacionada) }}">Volver al expediente</a>
-                @endif
-                <span class="demo-save" id="estadoGuardado"><span></span> Sin cambios</span>
-                <a class="btn btn-sec" href="{{ $proforma->exists ? route('proformas.show', $proforma) : route('proformas.index') }}">Cancelar</a>
-                <button class="btn btn-sec" type="submit" name="accion" value="guardar" form="proformaForm">Guardar borrador</button>
-                <button class="btn btn-primario" type="submit" name="accion" value="enviar" form="proformaForm">Guardar y revisar con cliente</button>
+                <button type="button" class="btn btn-sec" id="verPrevia" aria-pressed="false">Vista previa</button>
             @else
                 <button type="button" class="btn btn-sec" onclick="window.print()">Imprimir / PDF</button>
-                @if($proforma->estado === \App\Models\Proforma::EN_REVISION)
-                    @can('proformas.aceptar')
-                        <a class="btn btn-primario" href="#decisionCliente">Registrar decisión del cliente</a>
-                    @endcan
-                @elseif($proforma->estado === \App\Models\Proforma::ACEPTADA && $ordenRelacionada)
-                    <a class="btn btn-primario" href="{{ route('ordenes-servicio.show', $ordenRelacionada) }}">Volver al expediente</a>
-                @elseif($proforma->estado === \App\Models\Proforma::ACEPTADA && ! $esParteDos)
-                    @can('ordenes_servicio.crear')
-                        <form class="pf-inline-action" method="POST" action="{{ route('ordenes-servicio.desde-proforma', $proforma) }}">
-                            @csrf
-                            <button class="btn btn-primario" type="submit">Abrir OS y comenzar Parte 2</button>
-                        </form>
-                    @endcan
-                @elseif($proforma->esEditable())
-                    @can('proformas.editar')
-                        <a class="btn btn-primario" href="{{ route('proformas.edit', $proforma) }}">Editar</a>
-                    @endcan
-                @endif
             @endif
         </div>
     </div>
 
-    <section class="pf-expediente-bar no-print">
-        <div class="pf-expediente-identidad">
-            <span>EXPEDIENTE DE SERVICIO</span>
-            <strong>{{ $proforma->cliente_empresa ?: ($proforma->cliente_nombre ?: 'Nuevo cliente') }}</strong>
-            @if($proforma->cliente_empresa && $proforma->cliente_nombre)
-                <small>{{ $proforma->cliente_nombre }}</small>
-            @endif
+    {{-- La vista previa es la misma hoja: solo se apaga lo editable. --}}
+    @if($editable)
+        <div class="doc-previa-barra">
+            <x-icon name="eye" style="width:15px;height:15px;flex:none"/>
+            Así lo verá el cliente
+            <span class="doc-derecha">
+                <button type="button" onclick="window.print()">Imprimir</button>
+                <button type="button" id="salirPrevia">Volver a editar</button>
+            </span>
         </div>
-        <div class="pf-expediente-vehiculo">
-            <span>CAMIÓN</span>
-            <strong>{{ $proforma->vehiculo_placa ?: 'Sin placa' }}</strong>
-            <small>{{ trim($proforma->vehiculo_marca_serie.' '.$proforma->vehiculo_modelo) ?: 'Vehículo por registrar' }}</small>
-        </div>
-        <div class="pf-expediente-os">
-            <span>ORDEN DE SERVICIO</span>
-            @if($ordenRelacionada)
-                <a href="{{ route('ordenes-servicio.show', $ordenRelacionada) }}">{{ $ordenRelacionada->numero }}</a>
-                <small>Parte 2 en curso</small>
-            @else
-                <strong>Pendiente</strong>
-                <small>Se abre tras aceptar la proforma inicial</small>
-            @endif
-        </div>
-    </section>
-
-    <div class="pf-flow no-print">
-        <div class="{{ $esParteDos ? 'completo' : 'activo' }}"><b>1</b><span><strong>Proforma inicial</strong><small>Acuerdo con el cliente</small></span></div>
-        <div class="{{ $esParteDos ? 'activo' : '' }}"><b>2</b><span><strong>Trabajo y OS</strong><small>{{ $esParteDos ? 'Ampliación durante mantenimiento' : 'Se habilita después de aceptar' }}</small></span></div>
-        <div><b>3</b><span><strong>Cierre</strong><small>Documento listo para facturación</small></span></div>
-    </div>
+    @endif
 
     @if($errors->any())
         <div class="alerta alerta-error no-print">
@@ -152,12 +123,10 @@
 
     @if($editable && ! $esParteDos)
         <section class="pf-quickfill no-print">
-            <div>
-                <b>Reutilizar datos anteriores</b>
-                <span>Busca un cliente y su camión; luego puedes corregir cualquier dato en la hoja.</span>
-            </div>
+            <div><b>Reutilizar datos anteriores</b><span id="busquedaEstado" role="status" aria-live="polite">Busca y elige un resultado.</span></div>
             <label>
                 <span>Cliente existente</span>
+                <input type="search" id="clienteBusqueda" placeholder="Buscar nombre, empresa, NIT o placa" aria-label="Buscar cliente existente" autocomplete="off">
                 <select id="clienteSelector">
                     <option value="">Nuevo cliente</option>
                     @foreach($clientes as $cliente)
@@ -169,22 +138,10 @@
             </label>
             <label>
                 <span>Camión conocido</span>
+                <input type="search" id="vehiculoBusqueda" placeholder="Buscar placa, chasis o modelo" aria-label="Buscar camión del cliente" autocomplete="off">
                 <select id="vehiculoSelector"><option value="">Nuevo camión</option></select>
             </label>
             <button type="button" class="btn btn-sec" id="limpiarDatos">Limpiar hoja</button>
-        </section>
-    @endif
-
-    @if($esParteDos && $editable)
-        <section class="pf-signed-data-lock no-print" id="datosAcuerdoBloqueados">
-            <span class="pf-signed-data-lock-icon"><x-icon name="lock" /></span>
-            <div>
-                <b>Datos del acuerdo inicial bloqueados</b>
-                <p>
-                    El cliente, el camión, el implemento y el descuento pertenecen al acuerdo ya firmado.
-                    En esta ampliación solo debes agregar los trabajos nuevos detectados durante el mantenimiento.
-                </p>
-            </div>
         </section>
     @endif
 
@@ -195,9 +152,6 @@
                 <div>
                     <span>{{ $esParteDos ? 'DECISIÓN DE LA AMPLIACIÓN' : 'ACEPTACIÓN DE LA PROFORMA INICIAL' }}</span>
                     <h2>{{ $esParteDos ? 'Registrar la decisión del cliente' : 'Registrar aceptación o firma' }}</h2>
-                    <p>{{ $esParteDos
-                        ? 'Confirma cada trabajo nuevo con el cliente. Lo aprobado anteriormente permanece bloqueado.'
-                        : 'Confirma el acuerdo final para bloquear esta proforma y habilitar la Orden de Servicio.' }}</p>
                 </div>
                 <div class="pf-decision-total">
                     <span>Total del documento</span>
@@ -224,11 +178,23 @@
                     </div>
                 @endif
                 <div class="pf-decision-fields">
-                    <label>Referencia opcional <input name="referencia" placeholder="Ej.: llamada, WhatsApp, proforma firmada"></label>
-                    <label>Observación <textarea name="observacion" rows="2" placeholder="Cómo confirmó el cliente o motivo de una decisión"></textarea></label>
-                    <button class="btn btn-primario" type="submit">{{ $esParteDos ? 'Guardar decisiones y bloquear' : 'Aceptar, bloquear y habilitar OS' }}</button>
+                    <label>Referencia opcional <input name="referencia"></label>
+                    <label>Observación <textarea name="observacion" rows="2"></textarea></label>
+                    <button class="btn btn-primario" type="submit">{{ $esParteDos ? 'Guardar decisiones y bloquear' : 'Aceptar y habilitar mantenimiento' }}</button>
                 </div>
             </form>
+            @unless($esParteDos)
+                <details>
+                    <summary>El cliente no acepta el servicio</summary>
+                    <form method="POST" action="{{ route('proformas.rechazar', $proforma) }}">
+                        @csrf
+                        <label>Motivo del rechazo
+                            <textarea name="motivo" rows="2" required minlength="5" maxlength="1000"></textarea>
+                        </label>
+                        <button class="btn btn-peligro" type="submit">Registrar rechazo completo</button>
+                    </form>
+                </details>
+            @endunless
         </section>
         @endcan
     @endif
@@ -241,13 +207,17 @@
                 @if($proforma->aceptacion?->registradaPor) · registrada por {{ $proforma->aceptacion->registradaPor->name }} @endif
             </span>
             @if($proforma->ordenServicio)
-                <small>
-                    Este documento forma parte de
-                    <a href="{{ route('ordenes-servicio.show', $proforma->ordenServicio) }}"><b>{{ $proforma->ordenServicio->numero }}</b></a>.
-                </small>
                 <a class="btn btn-primario btn-sm" href="{{ route('ordenes-servicio.show', $proforma->ordenServicio) }}">Volver al expediente</a>
             @elseif(! $esParteDos)
-                <small>La Orden de Servicio ya puede abrirse desde la acción principal de esta pantalla.</small>
+            @endif
+        </div>
+    @endif
+
+    @if($soloLectura && $proforma->estado === \App\Models\Proforma::RECHAZADA)
+        <div class="alerta alerta-aviso no-print">
+            <b>El cliente rechazó el servicio.</b> {{ $proforma->motivo_anulacion }}
+            @if($ordenRelacionada)
+                <a href="{{ route('ordenes-servicio.show', $ordenRelacionada) }}">Ir a la OS para revisar su anulación autorizada</a>
             @endif
         </div>
     @endif
@@ -261,18 +231,18 @@
         <div class="proforma-sheet-scroll">
             <article class="proforma-sheet" id="proformaSheet">
                 <header class="pf-brand-row">
-                    <div class="pf-lkw-logo" aria-label="LKW Camiones y Buses">
-                        <div class="pf-lkw-word">Lkw</div>
-                        <div class="pf-lkw-caption">CAMIONES &amp; BUSES</div>
-                        <div class="pf-branch">{{ strtoupper($sucursal->ciudad ?: $sucursal->nombre) }}</div>
+                    {{-- Espacio reservado del logotipo. Se sustituye por la imagen
+                         oficial en cuanto exista el archivo en public/img. --}}
+                    <div class="pf-lkw-logo">
+                        <b>Logotipo LKW</b>
+                        <span class="pf-branch">{{ strtoupper($sucursal->ciudad ?: $sucursal->nombre) }}</span>
                     </div>
 
-                    <h2>PROFORMA DE SERVICIO</h2>
+                    <div class="pf-titulo">
+                        <h2>PROFORMA DE SERVICIO</h2>
+                    </div>
 
                     <div class="pf-brand-side">
-                        <div class="pf-brands" aria-label="Marcas atendidas">
-                            <b>MAN</b><b>VW</b><b>SCANIA</b><b>VOLVO</b>
-                        </div>
                         <div class="pf-meta-grid">
                             <label>OS</label>
                             <input name="referencia_os" value="{{ $valor('referencia_os') }}" placeholder="Pendiente" readonly>
@@ -320,37 +290,8 @@
                     </div>
                 </section>
 
-                @if($esParteDos && ($itemsAprobadosAnteriores->isNotEmpty() || $totalAprobadoAnterior > 0))
-                    <section class="pf-inherited-section">
-                        <header>
-                            <div>
-                                <span class="pf-inherited-chip">✓ Aprobado anteriormente</span>
-                                <h3>Trabajos que ya forman parte del acuerdo</h3>
-                                <p>Se muestran para que el cliente vea el servicio completo. Permanecen bloqueados y no se cobran dos veces.</p>
-                            </div>
-                            <b>Bs. {{ number_format($totalAprobadoAnteriorNeto, 2, ',', '.') }}</b>
-                        </header>
-                        @if($itemsAprobadosAnteriores->isNotEmpty())
-                            <div class="pf-inherited-list">
-                                @foreach($itemsAprobadosAnteriores as $item)
-                                    <div>
-                                        <span>{{ \Illuminate\Support\Str::headline((string) data_get($item, 'tipo', 'trabajo')) }}</span>
-                                        <strong>{{ data_get($item, 'descripcion', 'Trabajo aprobado') }}</strong>
-                                        <small>{{ data_get($item, 'proforma_numero', data_get($item, 'origen_numero', 'Acuerdo anterior')) }}</small>
-                                        <b>Bs. {{ number_format((float) data_get($item, 'total', 0), 2, ',', '.') }}</b>
-                                    </div>
-                                @endforeach
-                            </div>
-                        @endif
-                    </section>
-                @endif
-
                 @if($esParteDos)
-                    <div class="pf-new-items-heading">
-                        <span>NUEVO EN ESTA AMPLIACIÓN</span>
-                        <h3>Trabajos y productos detectados durante el mantenimiento</h3>
-                        <p>Solo estas filas se pueden modificar y someter a una nueva decisión del cliente.</p>
-                    </div>
+                    <h3 class="pf-sheet-heading">Trabajos del servicio · lo aprobado en verde, lo nuevo editable</h3>
                 @endif
 
                 @php
@@ -363,7 +304,7 @@
                         <thead><tr><th>Nº</th><th>Servicio de Mano de Obra-LKW</th><th>UT</th><th>COD-VW</th><th>COD-LKW</th><th>Bs. C/UT</th><th>Bs. Total</th><th class="no-print"></th></tr></thead>
                         <tbody>
                             @foreach($filasManoObra as $indice => $item)
-                                @include('proformas._item-row', ['tipo' => 'mano_obra', 'key' => 'mano_obra_'.$indice, 'numero' => $loop->iteration, 'item' => $item, 'placeholder' => 'Trabajo a realizar', 'costoPorUt' => $costoPorUt])
+                                @include('proformas._item-row', ['tipo' => 'mano_obra', 'key' => 'mano_obra_'.$indice, 'numero' => $loop->iteration, 'item' => $item, 'placeholder' => 'Trabajo a realizar', 'costoPorUt' => $costoPorUt, 'desbloqueos' => $desbloqueos, 'puedeAutorizar' => $puedeAutorizar, 'proforma' => $proforma])
                             @endforeach
                         </tbody>
                         <tfoot><tr><td colspan="6">Importe de Servicio Mano de Obra Bs</td><td><output class="pf-section-total">0.00</output></td><td class="no-print"></td></tr></tfoot>
@@ -381,7 +322,7 @@
                         <thead><tr><th>Nº</th><th>SNK-LKW (SERVICIOS TERCEROS)</th><th>Cant.</th><th>Unidad</th><th>COD-LKW</th><th>Bs. C/U</th><th>Bs. Total</th><th class="no-print"></th></tr></thead>
                         <tbody>
                             @foreach($filasTerceros as $indice => $item)
-                                @include('proformas._item-row', ['tipo' => 'servicio_tercero', 'key' => 'servicio_tercero_'.$indice, 'numero' => $loop->iteration, 'item' => $item, 'placeholder' => 'Servicio externo', 'costoPorUt' => $costoPorUt])
+                                @include('proformas._item-row', ['tipo' => 'servicio_tercero', 'key' => 'servicio_tercero_'.$indice, 'numero' => $loop->iteration, 'item' => $item, 'placeholder' => 'Servicio externo', 'costoPorUt' => $costoPorUt, 'desbloqueos' => $desbloqueos, 'puedeAutorizar' => $puedeAutorizar, 'proforma' => $proforma])
                             @endforeach
                         </tbody>
                         <tfoot><tr><td colspan="6">Importe de Servicios Terceros Bs</td><td><output class="pf-section-total">0.00</output></td><td class="no-print"></td></tr></tfoot>
@@ -393,6 +334,7 @@
                     @foreach([
                         'insumo_lavado' => ['Insumos y lavado-LKW', 'Importe de Insumos y Lavado Bs', 'Añadir insumo', 'Insumo o lavado'],
                         'lubricante' => ['Lubricantes y NK-LKW', 'Importe de Lubricantes y NK Bs', 'Añadir lubricante', 'Lubricante'],
+                        'traslado' => ['Gastos de traslado', 'Importe de Traslados Bs', 'Añadir traslado', 'Traslado o desplazamiento'],
                     ] as $tipo => [$titulo, $totalTitulo, $agregar, $placeholder])
                         @php
                             $filas = $porTipo->get($tipo, collect());
@@ -403,7 +345,7 @@
                                 <thead><tr><th>Nº</th><th>{{ $titulo }}</th><th>Cant.</th><th>Unidad</th><th>COD-LKW</th><th>Bs. C/U</th><th>Bs. Total</th><th class="no-print"></th></tr></thead>
                                 <tbody>
                                     @foreach($filas as $indice => $item)
-                                        @include('proformas._item-row', ['tipo' => $tipo, 'key' => $tipo.'_'.$indice, 'numero' => $loop->iteration, 'item' => $item, 'placeholder' => $placeholder, 'costoPorUt' => $costoPorUt])
+                                        @include('proformas._item-row', ['tipo' => $tipo, 'key' => $tipo.'_'.$indice, 'numero' => $loop->iteration, 'item' => $item, 'placeholder' => $placeholder, 'costoPorUt' => $costoPorUt, 'desbloqueos' => $desbloqueos, 'puedeAutorizar' => $puedeAutorizar, 'proforma' => $proforma])
                                     @endforeach
                                 </tbody>
                                 <tfoot><tr><td colspan="6">{{ $totalTitulo }}</td><td><output class="pf-section-total">0.00</output></td><td class="no-print"></td></tr></tfoot>
@@ -419,9 +361,13 @@
                 @endphp
                 <section class="pf-section pf-parts-section" data-section="repuesto" id="repuestosSection">
                     <div class="pf-internal-note no-print">
-                        <div><b>Información interna de compras</b><span>No aparecerá en la copia para el cliente.</span></div>
-                        <button type="button" class="btn btn-sec btn-sm" id="toggleInterno">Mostrar datos internos</button>
+                        <div><b>Información interna de compras</b></div>
+                        <button type="button" class="btn btn-sec btn-sm" id="toggleInterno"
+                                aria-pressed="false" aria-controls="repuestosSection">Mostrar datos internos</button>
                     </div>
+                    {{-- Con los datos internos visibles la tabla se desplaza dentro
+                         de este contenedor; el resto de la hoja no se mueve. --}}
+                    <div class="pf-tabla-scroll" tabindex="0" role="region" aria-label="Detalle de repuestos">
                     <table class="pf-table pf-entry-table pf-parts-table">
                         <colgroup>
                             <col class="pf-col-num"><col class="pf-col-part"><col class="pf-col-small"><col class="pf-col-code"><col class="pf-col-code"><col class="pf-col-money"><col class="pf-col-money">
@@ -433,11 +379,12 @@
                         </tr></thead>
                         <tbody>
                             @foreach($filasRepuestos as $indice => $item)
-                                @include('proformas._item-row', ['tipo' => 'repuesto', 'key' => 'repuesto_'.$indice, 'numero' => $loop->iteration, 'item' => $item, 'placeholder' => 'Repuesto y plazo estimado', 'costoPorUt' => $costoPorUt])
+                                @include('proformas._item-row', ['tipo' => 'repuesto', 'key' => 'repuesto_'.$indice, 'numero' => $loop->iteration, 'item' => $item, 'placeholder' => 'Repuesto y plazo estimado', 'costoPorUt' => $costoPorUt, 'desbloqueos' => $desbloqueos, 'puedeAutorizar' => $puedeAutorizar, 'proforma' => $proforma])
                             @endforeach
                         </tbody>
                         <tfoot><tr><td colspan="6">Importe de Repuestos Bs</td><td><output class="pf-section-total">0.00</output></td><td colspan="5" class="pf-internal pf-cost-summary">Costo interno elegido: Bs. <output id="costoRepuestos">0.00</output></td><td class="no-print"></td></tr></tfoot>
                     </table>
+                    </div>
                     @unless($soloLectura)<button type="button" class="pf-add-row no-print" data-template="tpl-repuesto">+ Añadir repuesto</button>@endunless
                 </section>
 
@@ -457,24 +404,29 @@
                     <div class="pf-profit-box no-print">
                         <span>Indicador interno de beneficio</span>
                         <strong>Se calcula al cerrar la OS</strong>
-                        <small>Referencia provisional: total aprobado ÷ costo total interno. La fórmula definitiva será confirmada por LKW antes de producción.</small>
                     </div>
                 </section>
 
                 <section class="pf-notes">
-                    <label><b>Nota para el cliente</b><textarea name="nota_cliente" rows="2" @disabled($soloLectura)>{{ $valor('nota_cliente') }}</textarea></label>
+                    {{-- La nota del cliente vive una sola vez, en el pie de la hoja,
+                         que es donde la imprime el formulario de LKW. Aqui solo
+                         queda lo que nunca sale en el documento del cliente. --}}
                     <label class="pf-internal-note-field no-print"><b>Observaciones internas</b><textarea name="observaciones_internas" rows="2" @disabled($soloLectura)>{{ $valor('observaciones_internas') }}</textarea></label>
                 </section>
 
                 <footer class="pf-footer">
-                    <p class="pf-note">{{ $valor('nota_cliente') }}</p>
+                    <label class="pf-note-campo">
+                        <span class="no-print">Nota para el cliente</span>
+                        <textarea class="pf-note" name="nota_cliente" rows="2"
+                                  placeholder="Nota que verá el cliente en el documento"
+                                  @disabled($soloLectura)>{{ $valor('nota_cliente') }}</textarea>
+                    </label>
                     <p class="pf-payment">FORMA DE PAGO:
                         <input name="forma_pago" value="{{ $valor('forma_pago', 'Contra entrega de la unidad') }}" @disabled($soloLectura)>
                     </p>
                     <label class="pf-validity">VALIDEZ
                         <input name="validez_dias" type="number" min="1" max="365" value="{{ $valor('validez_dias', 10) }}" @disabled($soloLectura)> DÍAS
                     </label>
-                    <p>Cualquier consulta no dude en comunicarse con el Servicio Autorizado LKW Bolivia.</p>
                     <b>{{ $sucursal->nombre }}</b>
                 </footer>
             </article>
@@ -503,10 +455,98 @@
             @endif
         </div>
     @endif
+
+    @php
+        $solicitudesPendientes = $desbloqueos->filter(fn ($s) => $s->estaPendiente());
+    @endphp
+    @if($puedeAutorizar && $solicitudesPendientes->isNotEmpty())
+        {{-- Fuera del formulario de la proforma: los formularios no se anidan.
+             Este bloque solo lo ve quien tiene proformas.desbloquear_aprobado. --}}
+        <section class="pf-autorizaciones no-print" id="autorizaciones">
+            <h2>Cambios que esperan tu autorización</h2>
+            @foreach($solicitudesPendientes as $solicitud)
+                <form method="POST" action="{{ route('proformas.desbloqueos.resolver', [$proforma, $solicitud]) }}">
+                    @csrf
+                    <div>
+                        <b>{{ $solicitud->item?->descripcion }}</b>
+                        <span>{{ $solicitud->motivo }}</span>
+                        <small>
+                            Bs. {{ number_format((float) ($solicitud->item?->total ?? 0), 2, ',', '.') }}
+                            · pedida por {{ $solicitud->solicitante?->name }}
+                            · {{ $solicitud->created_at?->format('d/m/Y H:i') }}
+                        </small>
+                    </div>
+                    <input name="observacion" placeholder="Observación (opcional)" maxlength="1000">
+                    <button class="btn btn-sec btn-sm" type="submit" name="decision" value="rechazar">Rechazar</button>
+                    <button class="btn btn-primario btn-sm" type="submit" name="decision" value="aprobar">Autorizar cambio</button>
+                </form>
+            @endforeach
+        </section>
+    @endif
+
+    @if($esParteDos && $editable)
+        {{-- Petición de cambio sobre un trabajo ya aprobado. Se abre desde el
+             candado de la fila; autorizarla exige un permiso que el taller no tiene. --}}
+        <div class="pf-desbloqueo-caja no-print" id="cajaDesbloqueo" hidden>
+            <form method="POST" action="{{ route('proformas.desbloqueos.solicitar', $proforma) }}">
+                @csrf
+                <input type="hidden" name="proforma_item_id" id="desbloqueoItemId">
+                <b>Pedir autorización para cambiar un trabajo aprobado</b>
+                <p id="desbloqueoDescripcion"></p>
+                <label>
+                    <span>Motivo del cambio</span>
+                    <textarea name="motivo" rows="2" required minlength="10" maxlength="1000"></textarea>
+                </label>
+                <div class="pf-desbloqueo-acciones">
+                    <button type="button" class="btn btn-sec" id="cancelarDesbloqueo">Cancelar</button>
+                    <button type="submit" class="btn btn-primario">Enviar solicitud</button>
+                </div>
+            </form>
+        </div>
+    @endif
+
+    {{-- Una sola linea al pie: total del documento y las acciones del estado actual. --}}
+    <div class="doc-barra no-print">
+        <span class="doc-total">
+            {{ $esParteDos ? 'Total actualizado' : 'Total del servicio' }}
+            <b>Bs. <output id="totalBarra">{{ number_format((float) $proforma->total, 2, ',', '.') }}</output></b>
+        </span>
+        @if($editable)
+            <span class="doc-sep"></span>
+            <span class="demo-save" id="estadoGuardado"><span></span> Sin cambios</span>
+            <span class="doc-acciones">
+                <a class="btn btn-sec" href="{{ $proforma->exists ? route('proformas.show', $proforma) : route('proformas.index') }}">Cancelar</a>
+                <button class="btn btn-sec" type="submit" name="accion" value="guardar" form="proformaForm">Guardar borrador</button>
+                <button class="btn btn-primario" type="submit" name="accion" value="enviar" form="proformaForm">Guardar y revisar con cliente</button>
+            </span>
+        @else
+            <span class="doc-acciones">
+                @if($ordenRelacionada)
+                    <a class="btn btn-sec" href="{{ route('ordenes-servicio.show', $ordenRelacionada) }}">Volver al expediente</a>
+                @endif
+                @if($proforma->estado === \App\Models\Proforma::EN_REVISION)
+                    @can('proformas.aceptar')
+                        <a class="btn btn-primario" href="#decisionCliente">Registrar decisión del cliente</a>
+                    @endcan
+                @elseif($proforma->estado === \App\Models\Proforma::ACEPTADA && ! $ordenRelacionada && ! $esParteDos)
+                    @can('ordenes_servicio.crear')
+                        <form class="pf-inline-action" method="POST" action="{{ route('ordenes-servicio.desde-proforma', $proforma) }}">
+                            @csrf
+                            <button class="btn btn-primario" type="submit">Abrir OS y comenzar Parte 2</button>
+                        </form>
+                    @endcan
+                @elseif($proforma->esEditable())
+                    @can('proformas.editar')
+                        <a class="btn btn-primario" href="{{ route('proformas.edit', $proforma) }}">Editar</a>
+                    @endcan
+                @endif
+            </span>
+        @endif
+    </div>
 </div>
 
 @unless($soloLectura)
-    @foreach(['mano_obra', 'servicio_tercero', 'insumo_lavado', 'lubricante', 'repuesto'] as $tipoPlantilla)
+    @foreach(\App\Models\ProformaItem::TIPOS as $tipoPlantilla)
         <template id="tpl-{{ $tipoPlantilla }}">
             @include('proformas._item-row', [
                 'tipo' => $tipoPlantilla,
@@ -530,8 +570,11 @@
     const readOnly = @json($soloLectura);
     const isPartTwo = @json($esParteDos);
     const previousApprovedTotal = @json($totalAprobadoAnteriorNeto);
+    const resaleFactors = @json(data_get($proforma->parametros_economicos_snapshot, 'factores_reventa', []));
     const money = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const clientes = @json($clientesParaJs);
+    const clientSearchUrl = @json(route('clientes.buscar'));
+    const vehicleSearchUrl = @json(route('clientes.vehiculos', ['cliente' => '__CLIENTE__']));
     let changed = false;
     let rowSequence = Date.now();
 
@@ -556,6 +599,11 @@
         sheet.querySelectorAll('.pf-section[data-section]').forEach(function (section) {
             let sectionTotal = 0;
             section.querySelectorAll('tbody .pf-calc-row').forEach(function (row) {
+                // Las filas heredadas son de solo lectura: llevan su importe fijo,
+                // no tienen campos que calcular y su total ya está aprobado. El
+                // pie de cada sección sigue siendo el importe de ESTA ampliación,
+                // y el desglose de abajo separa lo anterior de lo nuevo.
+                if (row.dataset.heredado) return;
                 const description = row.querySelector('[name$="[descripcion]"]')?.value?.trim();
                 const countsTowardsTotal = row.dataset.decision !== 'rechazado';
                 const total = row.dataset.tipo === 'mano_obra'
@@ -577,9 +625,28 @@
         const currentTotal = Math.max(0, grandTotal - (isPartTwo ? 0 : discount));
         const extensionTotal = document.getElementById('totalAmpliacion');
         if (extensionTotal) extensionTotal.textContent = money.format(currentTotal);
-        document.getElementById('totalGeneral').textContent = money.format(previousApprovedTotal + currentTotal);
+        const totalDocumento = money.format(previousApprovedTotal + currentTotal);
+        document.getElementById('totalGeneral').textContent = totalDocumento;
         document.getElementById('costoRepuestos').textContent = money.format(internalCost);
+        // La barra inferior muestra siempre el mismo total que la hoja.
+        const totalBarra = document.getElementById('totalBarra');
+        if (totalBarra) totalBarra.textContent = totalDocumento;
     }
+
+    // La sugerencia nunca reemplaza automáticamente un precio escrito.
+    // Se aplica de manera consciente y el servidor guarda el precio enviado.
+    sheet.addEventListener('click', function (event) {
+        const button = event.target.closest('.pf-aplicar-sugerencia');
+        if (!button || readOnly) return;
+        const row = button.closest('.pf-calc-row');
+        const factor = Number(resaleFactors?.[row.dataset.tipo]);
+        const costInput = row.querySelector('[name$="[costo_compra_unitario]"]');
+        const price = row.querySelector('.pf-unit');
+        if (!costInput || costInput.value === '' || !price || !(factor > 0)) return;
+        price.value = (numeric(costInput) * factor).toFixed(2);
+        markChanged();
+        calculate();
+    });
 
     function renumber(section) {
         section.querySelectorAll('tbody .pf-row-number').forEach(function (cell, index) {
@@ -647,11 +714,11 @@
         }
     }
 
-    function populateVehicles(client, selectedId) {
+    function populateVehicles(vehicles, selectedId) {
         const selector = document.getElementById('vehiculoSelector');
         if (!selector) return;
         selector.innerHTML = '<option value="">Nuevo camión</option>';
-        (client?.vehiculos ?? []).forEach(function (vehicle) {
+        (vehicles ?? []).forEach(function (vehicle) {
             const option = document.createElement('option');
             option.value = vehicle.id;
             option.textContent = [vehicle.placa || 'Sin placa', vehicle.marca_serie, vehicle.modelo].filter(Boolean).join(' · ');
@@ -663,30 +730,133 @@
     if (!readOnly) {
         const clientSelector = document.getElementById('clienteSelector');
         const vehicleSelector = document.getElementById('vehiculoSelector');
-        const initialClient = clientes.find(client => String(client.id) === String(document.getElementById('clienteId').value));
-        populateVehicles(initialClient, document.getElementById('vehiculoId').value);
+        const clientSearch = document.getElementById('clienteBusqueda');
+        const vehicleSearch = document.getElementById('vehiculoBusqueda');
+        const searchStatus = document.getElementById('busquedaEstado');
+        const clientCache = new Map(clientes.map(client => [String(client.id), client]));
+        let vehicles = clientCache.get(String(document.getElementById('clienteId').value))?.vehiculos ?? [];
+        let clientRequest;
+        let vehicleRequest;
+        let clientTimer;
+        let vehicleTimer;
+        populateVehicles(vehicles, document.getElementById('vehiculoId').value);
+
+        function status(text) {
+            if (searchStatus) searchStatus.textContent = text;
+        }
+
+        function populateClients(results) {
+            const selectedId = clientSelector.value;
+            const options = new Map(results.map(client => [String(client.id), client]));
+            clientes.filter(client => client.es_prueba).forEach(client => options.set(String(client.id), client));
+            if (clientCache.has(selectedId)) options.set(selectedId, clientCache.get(selectedId));
+            clientCache.clear();
+            clientSelector.innerHTML = '<option value="">Nuevo cliente</option>';
+            options.forEach(function (client, id) {
+                clientCache.set(id, client);
+                const option = document.createElement('option');
+                option.value = id;
+                option.textContent = (client.empresa || client.nombre) + (client.nit ? ' · NIT ' + client.nit : '');
+                option.selected = id === selectedId;
+                clientSelector.appendChild(option);
+            });
+        }
+
+        async function searchClients() {
+            clientRequest?.abort();
+            clientRequest = new AbortController();
+            status('Buscando clientes…');
+            try {
+                const url = new URL(clientSearchUrl, window.location.origin);
+                url.searchParams.set('q', clientSearch.value.trim());
+                const response = await fetch(url, {signal: clientRequest.signal, headers: {'Accept': 'application/json'}});
+                if (!response.ok) throw new Error('search');
+                const data = await response.json();
+                populateClients(data.clientes);
+                status(data.clientes.length ? 'Elige un cliente. Máximo 20 resultados.' : 'Sin coincidencias; puedes escribir un cliente nuevo.');
+            } catch (error) {
+                if (error.name !== 'AbortError') status('No se pudo buscar. Los datos escritos se conservan.');
+            }
+        }
+
+        async function searchVehicles(autoChooseOnly = false) {
+            vehicleRequest?.abort();
+            const clientId = clientSelector?.value;
+            if (!clientId) return;
+            const vehicleFields = Array.from(form.querySelectorAll('[name^="vehiculo_"]'));
+            const originalValues = vehicleFields.map(field => field.value);
+            vehicleRequest = new AbortController();
+            try {
+                const url = new URL(vehicleSearchUrl.replace('__CLIENTE__', clientId), window.location.origin);
+                url.searchParams.set('q', vehicleSearch.value.trim());
+                const response = await fetch(url, {signal: vehicleRequest.signal, headers: {'Accept': 'application/json'}});
+                if (!response.ok) throw new Error('search');
+                const data = await response.json();
+                if (clientSelector.value !== clientId) return;
+                const selectedId = document.getElementById('vehiculoId').value;
+                const selected = vehicles.find(vehicle => String(vehicle.id) === selectedId);
+                vehicles = data.vehiculos;
+                if (selected && !vehicles.some(vehicle => String(vehicle.id) === selectedId)) vehicles.push(selected);
+                const unchanged = vehicleFields.every((field, index) => field.value === originalValues[index]);
+                if (autoChooseOnly && unchanged && vehicles.length === 1 && !selectedId) {
+                    fillVehicle(vehicles[0]);
+                    populateVehicles(vehicles, vehicles[0].id);
+                } else {
+                    populateVehicles(vehicles, selectedId);
+                }
+                status(data.vehiculos.length ? 'Elige un camión. Máximo 20 resultados por búsqueda.' : 'Sin camiones coincidentes; puedes escribir uno nuevo.');
+            } catch (error) {
+                if (error.name !== 'AbortError') status('No se pudo buscar camiones. Los datos escritos se conservan.');
+            }
+        }
+
+        clientSearch?.addEventListener('input', function () {
+            clientRequest?.abort();
+            clearTimeout(clientTimer);
+            clientTimer = setTimeout(searchClients, 300);
+        });
+        vehicleSearch?.addEventListener('input', function () {
+            vehicleRequest?.abort();
+            clearTimeout(vehicleTimer);
+            vehicleTimer = setTimeout(() => searchVehicles(), 300);
+        });
 
         clientSelector?.addEventListener('change', function () {
-            const client = clientes.find(item => String(item.id) === this.value);
-            fillClient(client);
+            vehicleRequest?.abort();
+            clearTimeout(vehicleTimer);
+            const client = clientCache.get(this.value);
+            document.getElementById('clienteId').value = client?.id ?? '';
+            document.getElementById('vehiculoId').value = '';
+            if (client) fillClient(client);
+            vehicleSearch.value = '';
+            vehicles = client?.vehiculos ?? [];
             const onlyVehicle = client?.vehiculos?.length === 1 ? client.vehiculos[0] : null;
-            fillVehicle(onlyVehicle);
-            populateVehicles(client, onlyVehicle?.id);
+            if (onlyVehicle) fillVehicle(onlyVehicle);
+            populateVehicles(vehicles, onlyVehicle?.id);
+            if (client && !client.vehiculos) searchVehicles(true);
             if (client?.es_prueba) fillDemoDocument();
             calculate();
             markChanged();
         });
         vehicleSelector?.addEventListener('change', function () {
-            const client = clientes.find(item => String(item.id) === String(clientSelector.value));
-            const vehicle = client?.vehiculos?.find(item => String(item.id) === this.value);
-            fillVehicle(vehicle);
+            const vehicle = vehicles.find(item => String(item.id) === this.value);
+            document.getElementById('vehiculoId').value = vehicle?.id ?? '';
+            if (vehicle) fillVehicle(vehicle);
             markChanged();
         });
         document.getElementById('limpiarDatos')?.addEventListener('click', function () {
+            clientRequest?.abort();
+            vehicleRequest?.abort();
+            clearTimeout(clientTimer);
+            clearTimeout(vehicleTimer);
+            clientSearch.value = '';
+            vehicleSearch.value = '';
             clientSelector.value = '';
-            populateVehicles(null, null);
+            vehicles = [];
+            populateVehicles([], null);
             fillClient(null);
             fillVehicle(null);
+            status('Busca y elige un resultado.');
             markChanged();
         });
 
@@ -740,7 +910,92 @@
     document.getElementById('toggleInterno')?.addEventListener('click', function () {
         const section = document.getElementById('repuestosSection');
         section.classList.toggle('mostrar-interno');
+        this.setAttribute('aria-pressed', section.classList.contains('mostrar-interno') ? 'true' : 'false');
         this.textContent = section.classList.contains('mostrar-interno') ? 'Ocultar datos internos' : 'Mostrar datos internos';
+    });
+
+    // ---------------------------------------------------------------- Vista previa
+    // Es la misma hoja. Se bloquea de verdad (foco y teclado incluidos) con
+    // 'inert', que es reversible y conserva todos los valores del formulario.
+    // Si el navegador no lo soporta, se marcan los campos como readonly y se
+    // sacan del orden de tabulacion; nunca se usa 'disabled', para que ningun
+    // dato quede fuera del envio.
+    const admiteInert = 'inert' in HTMLElement.prototype;
+
+    function bloquearHoja(bloquear) {
+        if (!sheet) return;
+        if (admiteInert) {
+            sheet.inert = bloquear;
+            return;
+        }
+        sheet.querySelectorAll('input, select, textarea, button, [tabindex]').forEach(function (campo) {
+            if (bloquear) {
+                if (campo.matches('input, textarea') && !campo.readOnly) {
+                    campo.readOnly = true;
+                    campo.dataset.previaReadonly = '1';
+                }
+                if (campo.getAttribute('tabindex') === null) {
+                    campo.setAttribute('tabindex', '-1');
+                    campo.dataset.previaTabindex = '1';
+                }
+                campo.setAttribute('aria-disabled', 'true');
+            } else {
+                if (campo.dataset.previaReadonly) {
+                    campo.readOnly = false;
+                    delete campo.dataset.previaReadonly;
+                }
+                if (campo.dataset.previaTabindex) {
+                    campo.removeAttribute('tabindex');
+                    delete campo.dataset.previaTabindex;
+                }
+                campo.removeAttribute('aria-disabled');
+            }
+        });
+    }
+
+    function salirDePrevia() {
+        if (!document.body.classList.contains('previa')) return;
+        document.body.classList.remove('previa');
+        bloquearHoja(false);
+        const boton = document.getElementById('verPrevia');
+        boton?.setAttribute('aria-pressed', 'false');
+        boton?.focus();
+    }
+
+    document.getElementById('verPrevia')?.addEventListener('click', function () {
+        // El cliente nunca debe ver los datos internos, ni siquiera abiertos.
+        document.getElementById('repuestosSection')?.classList.remove('mostrar-interno');
+        const interno = document.getElementById('toggleInterno');
+        if (interno) {
+            interno.textContent = 'Mostrar datos internos';
+            interno.setAttribute('aria-pressed', 'false');
+        }
+        document.body.classList.add('previa');
+        bloquearHoja(true);
+        this.setAttribute('aria-pressed', 'true');
+        window.scrollTo(0, 0);
+        document.getElementById('salirPrevia')?.focus();
+    });
+    document.getElementById('salirPrevia')?.addEventListener('click', salirDePrevia);
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') salirDePrevia();
+    });
+
+    // Solicitud de cambio sobre un trabajo aprobado.
+    const cajaDesbloqueo = document.getElementById('cajaDesbloqueo');
+    document.addEventListener('click', function (evento) {
+        const candado = evento.target.closest('.pf-pedir-desbloqueo');
+        if (candado && cajaDesbloqueo) {
+            document.getElementById('desbloqueoItemId').value = candado.dataset.item;
+            document.getElementById('desbloqueoDescripcion').textContent = candado.dataset.descripcion || '';
+            cajaDesbloqueo.hidden = false;
+            cajaDesbloqueo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            cajaDesbloqueo.querySelector('textarea')?.focus();
+            return;
+        }
+        if (evento.target.id === 'cancelarDesbloqueo' && cajaDesbloqueo) {
+            cajaDesbloqueo.hidden = true;
+        }
     });
 
     calculate();
