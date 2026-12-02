@@ -63,6 +63,14 @@ class User extends Authenticatable
             ->withTimestamps();
     }
 
+    /** Permisos concedidos directamente a esta cuenta por una autoridad. */
+    public function permisosDirectos()
+    {
+        return $this->belongsToMany(Permiso::class, 'permisos_usuario', 'user_id', 'permiso_id')
+            ->withPivot(['concedido_por', 'concedido_en'])
+            ->withTimestamps();
+    }
+
     // ==================== ROL / PERMISOS ====================
 
     public function rolSlug(): ?string
@@ -91,9 +99,11 @@ class User extends Authenticatable
             return true;
         }
         if ($this->permisosCache === null) {
-            $this->permisosCache = ($this->rol && $this->rol->activo)
+            $rol = ($this->rol && $this->rol->activo)
                 ? $this->rol->permisos()->pluck('slug')->all()
                 : [];
+            $directos = $this->permisosDirectos()->pluck('slug')->all();
+            $this->permisosCache = array_values(array_unique(array_merge($rol, $directos)));
         }
 
         return in_array($slug, $this->permisosCache, true);
@@ -204,9 +214,12 @@ class User extends Authenticatable
             return Permiso::pluck('slug')->all();
         }
 
-        return ($this->rol && $this->rol->activo)
+        $rol = ($this->rol && $this->rol->activo)
             ? $this->rol->permisos()->pluck('slug')->all()
             : [];
+        $directos = $this->permisosDirectos()->pluck('slug')->all();
+
+        return array_values(array_unique(array_merge($rol, $directos)));
     }
 
     /** Solo una autoridad expresamente autorizada puede otorgar alcance nacional. */

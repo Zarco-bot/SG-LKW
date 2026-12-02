@@ -1,0 +1,8 @@
+@extends('layouts.app')
+@section('titulo', 'Solicitudes de permisos')
+@section('content')
+<div class="pg-header"><div><h1>Solicitudes de permisos</h1><div class="sub">Revisa y autoriza permisos especiales solicitados por los usuarios.</div></div></div>
+<div class="card tabla-wrap"><table class="tabla"><thead><tr><th>Usuario</th><th>Permiso</th><th>Motivo</th><th>Estado</th><th>Fecha</th><th>Acción</th></tr></thead><tbody>
+@forelse($solicitudes as $solicitud)<tr><td><strong>{{ $solicitud->usuario->name }}</strong><div class="txsuave">{{ $solicitud->usuario->email }}</div></td><td>{{ \Database\Seeders\PermisoSeeder::ETIQUETAS_ACCION[$solicitud->permiso->accion] ?? $solicitud->permiso->nombre }}</td><td>{{ $solicitud->motivo ?: 'Sin motivo indicado' }}</td><td><span class="estado {{ $solicitud->estado==='aprobada'?'e-verde':($solicitud->estado==='rechazada'?'e-rojo':'e-azul') }}">{{ ucfirst($solicitud->estado) }}</span></td><td>{{ $solicitud->created_at->format('d/m/Y H:i') }}</td><td>@if($solicitud->estaPendiente())<form method="POST" action="{{ route('admin.solicitudes-permisos.resolver', $solicitud) }}" style="display:flex;gap:6px;align-items:center">@csrf<input type="text" name="observacion" class="control" placeholder="Observación" style="width:150px"><button class="btn btn-primario btn-sm" name="decision" value="aprobar">Aprobar</button><button class="btn btn-sec btn-sm" name="decision" value="rechazar">Rechazar</button></form>@else<span class="txsuave">{{ $solicitud->revisor?->name ?: 'Resuelta' }}</span>@endif</td></tr>@empty<tr><td colspan="6" class="txsuave">No hay solicitudes registradas.</td></tr>@endforelse
+</tbody></table></div><div class="mt12">{{ $solicitudes->links() }}</div>
+@endsection

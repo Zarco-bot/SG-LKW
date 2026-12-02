@@ -639,7 +639,9 @@
         const button = event.target.closest('.pf-aplicar-sugerencia');
         if (!button || readOnly) return;
         const row = button.closest('.pf-calc-row');
-        const factor = Number(resaleFactors?.[row.dataset.tipo]);
+        const factorKey = row.dataset.tipo === 'repuesto' && resaleFactors?.repuesto_valor_agregado
+            ? 'repuesto_valor_agregado' : row.dataset.tipo;
+        const factor = Number(resaleFactors?.[factorKey]);
         const costInput = row.querySelector('[name$="[costo_compra_unitario]"]');
         const price = row.querySelector('.pf-unit');
         if (!costInput || costInput.value === '' || !price || !(factor > 0)) return;

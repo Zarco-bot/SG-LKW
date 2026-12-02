@@ -83,7 +83,8 @@
         <input name="{{ $prefijo }}[descripcion]" value="{{ $dato('descripcion') }}"
                placeholder="{{ $placeholder ?? 'Descripción' }}" maxlength="500" @disabled($soloLectura)>
         @if($tipo !== 'mano_obra')
-            @php($factorReventa = data_get($proforma->parametros_economicos_snapshot, 'factores_reventa.'.$tipo))
+            @php($factorKey = $tipo === 'repuesto' && data_get($proforma->parametros_economicos_snapshot, 'factores_reventa.repuesto_valor_agregado') ? 'repuesto_valor_agregado' : $tipo)
+            @php($factorReventa = data_get($proforma->parametros_economicos_snapshot, 'factores_reventa.'.$factorKey))
             <details class="pf-price-tools no-print">
                 <summary>Costo y precio sugerido</summary>
                 @if($tipo !== 'repuesto')

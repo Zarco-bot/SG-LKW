@@ -48,7 +48,7 @@
                 @endcan
             @endif
 
-            @if($u->can('usuarios.ver') || $u->can('roles.ver') || $u->can('sucursales.ver') || $u->can('auditoria.ver') || $u->can('parametros_proforma.ver'))
+            @if($u->can('usuarios.ver') || $u->can('roles.ver') || $u->can('sucursales.ver') || $u->can('auditoria.ver') || $u->can('parametros_proforma.ver') || $u->can('roles.editar'))
                 <div class="sidebar-grupo">Administracion</div>
                 @can('usuarios.ver')
                     <a href="{{ route('admin.usuarios.index') }}" title="Usuarios" class="nav-link {{ request()->routeIs('admin.usuarios.*') ? 'activo' : '' }}">
@@ -75,7 +75,16 @@
                         <x-icon name="edit"/> <span class="etq">Parámetros de proforma</span>
                     </a>
                 @endcan
+                @can('roles.editar')
+                    <a href="{{ route('admin.solicitudes-permisos.index') }}" title="Solicitudes de permisos" class="nav-link {{ request()->routeIs('admin.solicitudes-permisos.*') ? 'activo' : '' }}">
+                        <x-icon name="list"/> <span class="etq">Solicitudes de permisos</span>
+                    </a>
+                @endcan
             @endif
+
+            <a href="{{ route('permisos.solicitudes.create') }}" title="Solicitar permisos" class="nav-link {{ request()->routeIs('permisos.solicitudes.*') ? 'activo' : '' }}">
+                <x-icon name="shield"/> <span class="etq">Solicitar permisos</span>
+            </a>
 
             {{-- Módulos que todavía no forman parte del corte funcional actual. --}}
             <div class="sidebar-grupo">Proximas fases</div>

@@ -21,7 +21,11 @@
                     <td><span class="estado {{ $rol->activo?'e-verde':'e-rojo' }}">{{ $rol->activo?'Activo':'Inactivo' }}</span></td>
                     <td class="num">
                         @can('roles.editar')
-                            @unless($rol->es_sistema)<a class="btn btn-sec btn-sm" href="{{ route('admin.roles.edit', $rol) }}">Permisos</a>@else<span class="txsuave" style="font-size:12px">No editable</span>@endunless
+                            @if(! $rol->es_sistema || auth()->user()->esSuperadmin())
+                                <a class="btn btn-sec btn-sm" href="{{ route('admin.roles.edit', $rol) }}">Permisos</a>
+                            @else
+                                <span class="txsuave" style="font-size:12px">Solo superadmin</span>
+                            @endif
                         @endcan
                     </td>
                 </tr>

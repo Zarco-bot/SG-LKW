@@ -16,6 +16,7 @@ use App\Http\Controllers\OrdenServicioDocumentoController;
 use App\Http\Controllers\OrdenServicioEstadoController;
 use App\Http\Controllers\OsEvidenciaController;
 use App\Http\Controllers\PerfilController;
+use App\Http\Controllers\PermisoSolicitudController;
 use App\Http\Controllers\ProformaController;
 use App\Http\Controllers\ProformaItemDesbloqueoController;
 use App\Http\Controllers\RegistroUtDiarioController;
@@ -68,6 +69,12 @@ Route::middleware('auth')->group(function () {
     Route::middleware('sucursal.activa')->group(function () {
 
         Route::get('/home', [HomeController::class, 'index'])->name('home');
+
+        // Solicitudes de permisos especiales para operaciones sensibles.
+        Route::get('/mis-solicitudes-permisos', [PermisoSolicitudController::class, 'create'])
+            ->name('permisos.solicitudes.create');
+        Route::post('/mis-solicitudes-permisos', [PermisoSolicitudController::class, 'store'])
+            ->name('permisos.solicitudes.store');
 
         Route::middleware('permiso:proformas.crear|proformas.editar')->group(function () {
             Route::get('/clientes/buscar', [ClientesBusquedaController::class, 'index'])
@@ -287,6 +294,10 @@ Route::middleware('auth')->group(function () {
             Route::middleware('permiso:roles.editar')->group(function () {
                 Route::get('/roles/{rol}/editar', [RolController::class, 'edit'])->name('roles.edit');
                 Route::put('/roles/{rol}', [RolController::class, 'update'])->name('roles.update');
+                Route::get('/solicitudes-permisos', [PermisoSolicitudController::class, 'adminIndex'])
+                    ->name('solicitudes-permisos.index');
+                Route::post('/solicitudes-permisos/{solicitud}/resolver', [PermisoSolicitudController::class, 'resolver'])
+                    ->whereNumber('solicitud')->name('solicitudes-permisos.resolver');
             });
 
             Route::middleware('permiso:sucursales.ver')->group(function () {

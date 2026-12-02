@@ -27,7 +27,7 @@ class ParametroProformaController extends Controller
             'valor_ut_usd' => ['nullable', 'required_with:tipo_cambio', 'numeric', 'gt:0', 'max:999999'],
             'tipo_cambio' => ['nullable', 'required_with:valor_ut_usd', 'numeric', 'gt:0', 'max:9999'],
             'umbral_beneficio' => ['required', 'numeric', 'gt:0', 'max:9999'],
-            'factores_reventa' => ['nullable', 'array:repuesto,lubricante,insumo_lavado,servicio_tercero,traslado'],
+            'factores_reventa' => ['nullable', 'array:repuesto,repuesto_valor_agregado,lubricante,insumo_lavado,servicio_tercero,traslado'],
             'factores_reventa.*' => ['nullable', 'numeric', 'gt:0', 'max:9999'],
             'metas_objetivos' => ['nullable', 'string', 'max:10000'],
         ]);

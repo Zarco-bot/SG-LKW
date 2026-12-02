@@ -73,7 +73,7 @@ class RolController extends Controller
     {
         $rol->load('permisos');
 
-        if ($rol->es_sistema) {
+        if ($rol->es_sistema && ! $request->user()->esSuperadmin()) {
             return back()->with('error', "El rol {$rol->nombre} es de sistema y no puede modificarse.");
         }
 
