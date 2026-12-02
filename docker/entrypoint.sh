@@ -30,6 +30,13 @@ else
     php artisan optimize:clear || true
 fi
 
+# En despliegues de prueba puede solicitarse una preparación automática de la
+# base de datos. Se mantiene desactivada por defecto para no ejecutar seeders
+# accidentalmente en instalaciones existentes.
+if [ "${RUN_MIGRATIONS}" = "true" ]; then
+    php artisan migrate --force --seed
+fi
+
 chown -R www-data:www-data storage bootstrap/cache || true
 chmod -R ug+rwX storage bootstrap/cache || true
 
