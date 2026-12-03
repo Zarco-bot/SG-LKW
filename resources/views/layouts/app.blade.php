@@ -76,14 +76,14 @@
                     </a>
                 @endcan
                 @can('roles.editar')
-                    <a href="{{ route('admin.solicitudes-permisos.index') }}" title="Solicitudes de permisos" class="nav-link {{ request()->routeIs('admin.solicitudes-permisos.*') ? 'activo' : '' }}">
-                        <x-icon name="list"/> <span class="etq">Solicitudes de permisos</span>
+                    <a href="{{ route('admin.solicitudes-permisos.index') }}" title="Solicitudes de autorización" class="nav-link {{ request()->routeIs('admin.solicitudes-permisos.*') ? 'activo' : '' }}">
+                        <x-icon name="list"/> <span class="etq">Solicitudes de autorización</span>
                     </a>
                 @endcan
             @endif
 
-            <a href="{{ route('permisos.solicitudes.create') }}" title="Solicitar permisos" class="nav-link {{ request()->routeIs('permisos.solicitudes.*') ? 'activo' : '' }}">
-                <x-icon name="shield"/> <span class="etq">Solicitar permisos</span>
+            <a href="{{ route('permisos.solicitudes.create') }}" title="Solicitar autorización" class="nav-link {{ request()->routeIs('permisos.solicitudes.*') ? 'activo' : '' }}">
+                <x-icon name="shield"/> <span class="etq">Solicitar autorización</span>
             </a>
 
             {{-- Módulos que todavía no forman parte del corte funcional actual. --}}

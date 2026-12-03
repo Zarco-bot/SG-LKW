@@ -9,6 +9,7 @@ use App\Models\ParametroProforma;
 use App\Models\Proforma;
 use App\Models\ProformaItem;
 use App\Models\Sucursal;
+use App\Models\SolicitudPermiso;
 use App\Models\Vehiculo;
 use App\Services\AperturaOrdenServicio;
 use App\Services\CalculoProforma;
@@ -433,6 +434,8 @@ class ProformaController extends Controller
             }
         });
 
+        $this->consumirAutorizacionContextual($proforma, 'proformas.editar');
+
         return redirect()->route('proformas.show', $proforma)
             ->with('success', $request->input('accion') === 'enviar'
                 ? 'Cambios guardados y proforma lista para revisar con el cliente.'
@@ -634,6 +637,7 @@ class ProformaController extends Controller
                 'motivo_anulacion' => $datos['motivo'],
                 'actualizado_por' => $request->user()->id,
             ]);
+            $this->consumirAutorizacionContextual($bloqueada, 'proformas.anular');
             RegistroAuditoria::registrar(Auditoria::PROFORMA_ANULADA, [
                 'modulo' => 'proformas',
                 'descripcion' => "Proforma {$bloqueada->numero} anulada: {$datos['motivo']}",
@@ -670,6 +674,7 @@ class ProformaController extends Controller
                 'La primera proforma pertenece a una OS. Conserva su número y utiliza la anulación autorizada de la atención.');
             $this->asegurarParteDosModificable($bloqueada);
             $numero = $bloqueada->numero;
+            $this->consumirAutorizacionContextual($bloqueada, 'proformas.eliminar');
             $bloqueada->delete();
 
             RegistroAuditoria::registrar(Auditoria::PROFORMA_ELIMINADA, [
@@ -1221,6 +1226,19 @@ class ProformaController extends Controller
     protected function sucursalActiva(): int
     {
         return (int) session('sucursal_activa_id');
+    }
+
+    protected function consumirAutorizacionContextual(Proforma $proforma, string $permiso): void
+    {
+        SolicitudPermiso::query()
+            ->where('user_id', auth()->id())
+            ->where('proforma_id', $proforma->id)
+            ->where('estado', 'aprobada')
+            ->whereNull('consumido_en')
+            ->whereHas('permiso', fn ($q) => $q->where('slug', $permiso))
+            ->latest('id')
+            ->limit(1)
+            ->update(['consumido_en' => now()]);
     }
 
     protected function estados(): array

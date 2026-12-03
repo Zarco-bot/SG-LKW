@@ -11,6 +11,7 @@
 
 @php
     $soloLectura = $soloLectura ?? false;
+    $proformaContexto = $proforma->exists ? $proforma : null;
     $editable = ! $soloLectura;
     $valor = fn (string $campo, mixed $predeterminado = '') => old($campo, data_get($proforma, $campo, $predeterminado));
     $itemsRecibidos = collect(old('items', $itemsFormulario ?? []));
@@ -454,6 +455,55 @@
                 @endcan
             @endif
         </div>
+    @endif
+
+    @if($soloLectura && $proformaContexto)
+        {{-- Si el usuario no tiene el permiso general, solicita autorización
+             para esta proforma concreta. La aprobación no abre el permiso
+             para todo el sistema y se consume al ejecutar la acción. --}}
+        @cannot('proformas.editar')
+            @if($proforma->esEditable())
+                <section class="card no-print" style="margin-top:12px">
+                    <h3>¿Necesitas modificar esta proforma?</h3>
+                    <p class="sub">La cuenta administradora debe autorizar el cambio sobre este documento.</p>
+                    <form method="POST" action="{{ route('permisos.solicitudes.store') }}">
+                        @csrf
+                        <input type="hidden" name="permiso_slug" value="proformas.editar">
+                        <input type="hidden" name="proforma_id" value="{{ $proforma->id }}">
+                        <textarea name="motivo" rows="2" required minlength="5" maxlength="2000" placeholder="Explica qué necesitas corregir"></textarea>
+                        <button class="btn btn-sec btn-sm" type="submit">Solicitar autorización para modificar</button>
+                    </form>
+                </section>
+            @endif
+        @endcannot
+        @cannot('proformas.anular')
+            @if(! in_array($proforma->estado, [\App\Models\Proforma::ANULADA, \App\Models\Proforma::ACEPTADA], true))
+                <section class="card no-print" style="margin-top:12px">
+                    <h3>¿Necesitas anular esta proforma?</h3>
+                    <form method="POST" action="{{ route('permisos.solicitudes.store') }}">
+                        @csrf
+                        <input type="hidden" name="permiso_slug" value="proformas.anular">
+                        <input type="hidden" name="proforma_id" value="{{ $proforma->id }}">
+                        <textarea name="motivo" rows="2" required minlength="5" maxlength="2000" placeholder="Explica el motivo de la anulación"></textarea>
+                        <button class="btn btn-sec btn-sm" type="submit">Solicitar autorización para anular</button>
+                    </form>
+                </section>
+            @endif
+        @endcannot
+        @cannot('proformas.eliminar')
+            @if($proforma->estado === \App\Models\Proforma::BORRADOR)
+                <section class="card no-print" style="margin-top:12px">
+                    <h3>¿Necesitas eliminar este borrador?</h3>
+                    <form method="POST" action="{{ route('permisos.solicitudes.store') }}">
+                        @csrf
+                        <input type="hidden" name="permiso_slug" value="proformas.eliminar">
+                        <input type="hidden" name="proforma_id" value="{{ $proforma->id }}">
+                        <textarea name="motivo" rows="2" required minlength="5" maxlength="2000" placeholder="Explica por qué debe eliminarse"></textarea>
+                        <button class="btn btn-sec btn-sm" type="submit">Solicitar autorización para eliminar</button>
+                    </form>
+                </section>
+            @endif
+        @endcannot
     @endif
 
     @php

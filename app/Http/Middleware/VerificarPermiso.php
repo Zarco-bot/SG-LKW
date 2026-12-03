@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Models\Auditoria;
+use App\Models\Proforma;
+use App\Models\SolicitudPermiso;
 use App\Services\RegistroAuditoria;
 use Closure;
 use Illuminate\Http\Request;
@@ -31,6 +33,20 @@ class VerificarPermiso
 
         foreach ($lista as $permiso) {
             if ($user->tienePermiso(trim($permiso))) {
+                return $next($request);
+            }
+
+            // Una autorización aprobada desde el panel administrador puede
+            // habilitar una sola operación sobre una proforma concreta.
+            $proforma = $request->route('proforma');
+            if ($proforma instanceof Proforma
+                && SolicitudPermiso::query()
+                    ->where('user_id', $user->id)
+                    ->where('proforma_id', $proforma->id)
+                    ->whereHas('permiso', fn ($q) => $q->where('slug', trim($permiso)))
+                    ->where('estado', 'aprobada')
+                    ->whereNull('consumido_en')
+                    ->exists()) {
                 return $next($request);
             }
         }
